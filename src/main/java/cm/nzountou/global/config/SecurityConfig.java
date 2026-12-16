@@ -1,6 +1,6 @@
 package cm.nzountou.global.config;
 
-import cm.nzountou.global.modules.auth.JwtAuthenticationFilter;
+import cm.nzountou.global.modules.iam.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,10 +31,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 /**
- * Configuration de sécurité stateless fail-closed pour l'API NZOUNTOU GLOBAL.
- * - JWT Bearer stateless pour Mobile/API (exempt de CSRF car non envoyé automatiquement par le navigateur)
- * - CookieCsrfTokenRepository (X-XSRF-TOKEN) actif dès qu'une requête s'authentifie par cookie Web HttpOnly
- * - Swagger/OpenAPI automatiquement fermé lorsque swagger-ui.enabled=false (prod-ovh)
+ * Configuration de sécurité stateless fail-closed pour l'API modulaire Option A NZOUNTOU GLOBAL.
  */
 @Configuration
 @EnableMethodSecurity
@@ -73,7 +70,11 @@ public class SecurityConfig {
                 new AntPathRequestMatcher("/api/v1/auth/login", HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v1/auth/refresh", HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v1/auth/logout", HttpMethod.POST.name()),
-                new AntPathRequestMatcher("/api/v1/listings/*/wa-click", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/feed/*/wa-click", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/feed/*/report-unavailable", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/events/*/registrations", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/travel/*/files", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/ps/*/quote", HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v1/webhooks/**")
         );
 
@@ -94,11 +95,21 @@ public class SecurityConfig {
             )
             .exceptionHandling(eh -> eh.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> {
-                auth.requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/meta/**").permitAll();
-                auth.requestMatchers(HttpMethod.GET, "/api/v1/listings", "/api/v1/listings/*", "/api/v1/listings/*/share", "/r/*").permitAll();
-                auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/otp/**", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll();
-                auth.requestMatchers(HttpMethod.POST, "/api/v1/listings/*/wa-click").permitAll();
-                auth.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll();
+                auth.requestMatchers(HttpMethod.GET,
+                        "/api/v1/health", "/api/v1/meta/**", "/r/*", "/actuator/health",
+                        "/api/v1/feed", "/api/v1/feed/*",
+                        "/api/v1/immo", "/api/v1/immo/*",
+                        "/api/v1/auto", "/api/v1/auto/*",
+                        "/api/v1/events", "/api/v1/events/*",
+                        "/api/v1/travel", "/api/v1/travel/*",
+                        "/api/v1/ps", "/api/v1/ps/*",
+                        "/api/v1/media/assets/*/*"
+                ).permitAll();
+                auth.requestMatchers(HttpMethod.POST,
+                        "/api/v1/auth/otp/**", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
+                        "/api/v1/feed/*/wa-click", "/api/v1/feed/*/report-unavailable",
+                        "/api/v1/events/*/registrations", "/api/v1/travel/*/files", "/api/v1/ps/*/quote"
+                ).permitAll();
                 if (swaggerEnabled) {
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }

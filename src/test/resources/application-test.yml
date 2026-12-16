@@ -4,13 +4,17 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
   datasource:
-    url: jdbc:h2:mem:nzountou_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:nzountou_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS iam_db\;CREATE SCHEMA IF NOT EXISTS media_db\;CREATE SCHEMA IF NOT EXISTS feed_db\;CREATE SCHEMA IF NOT EXISTS immo_db\;CREATE SCHEMA IF NOT EXISTS auto_db\;CREATE SCHEMA IF NOT EXISTS events_db\;CREATE SCHEMA IF NOT EXISTS travel_db\;CREATE SCHEMA IF NOT EXISTS ps_db\;CREATE SCHEMA IF NOT EXISTS outbox_db
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
   jpa:
     hibernate:
       ddl-auto: create-drop
+    properties:
+      hibernate:
+        type:
+          prefer_native_enum_types: false
   flyway:
     enabled: false
 

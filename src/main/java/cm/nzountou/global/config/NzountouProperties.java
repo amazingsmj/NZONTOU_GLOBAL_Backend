@@ -1,6 +1,6 @@
 package cm.nzountou.global.config;
 
-import cm.nzountou.global.domain.enums.PillarCode;
+import cm.nzountou.global.modules.feed.PillarCode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;

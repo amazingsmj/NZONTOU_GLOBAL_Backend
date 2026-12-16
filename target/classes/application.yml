@@ -1,6 +1,9 @@
 server:
   port: ${SERVER_PORT:8080}
   forward-headers-strategy: framework
+  tomcat:
+    remoteip:
+      internal-proxies: 127\.0\.0\.1|::1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+
 
 spring:
   application:
@@ -17,6 +20,8 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        type:
+          prefer_native_enum_types: true
   flyway:
     enabled: true
     locations: classpath:db/migration

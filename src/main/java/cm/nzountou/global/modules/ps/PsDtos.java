@@ -1,0 +1,99 @@
+package cm.nzountou.global.modules.ps;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public final class PsDtos {
+
+    private PsDtos() {}
+
+    public record CreateOptionInput(
+            @NotBlank @Size(max = 120) String label,
+            @PositiveOrZero long extraPriceFcfa,
+            boolean mandatory
+    ) {}
+
+    public record CreateServicePackageRequest(
+            @NotNull ServiceCategory category,
+            @NotBlank @Size(max = 180) String title,
+            @NotBlank String description,
+            @NotBlank String deliverables,
+            @PositiveOrZero Long basePriceFcfa,
+            @Positive Short deliveryDays,
+            @Size(max = 60) String city,
+            @Valid List<CreateOptionInput> options
+    ) {}
+
+    public record UpdatePsStatusRequest(@NotNull PsOfferStatus status) {}
+
+    public record CalculateQuoteRequest(List<UUID> optionIds) {}
+
+    public record ServiceOptionResponse(
+            UUID id,
+            UUID packageId,
+            String label,
+            long extraPriceFcfa,
+            boolean mandatory
+    ) {
+        public static ServiceOptionResponse from(ServiceOptionEntity o) {
+            return new ServiceOptionResponse(
+                    o.getId(),
+                    o.getPackageId(),
+                    o.getLabel(),
+                    o.getExtraPriceFcfa(),
+                    o.isMandatory()
+            );
+        }
+    }
+
+    public record ServicePackageResponse(
+            UUID id,
+            String refCode,
+            UUID ownerUserId,
+            ServiceCategory category,
+            String title,
+            String description,
+            String deliverables,
+            Long basePriceFcfa,
+            Short deliveryDays,
+            String city,
+            PsOfferStatus status,
+            Instant updatedAt,
+            List<ServiceOptionResponse> options
+    ) {
+        public static ServicePackageResponse from(ServicePackageEntity p, List<ServiceOptionEntity> opts) {
+            return new ServicePackageResponse(
+                    p.getId(),
+                    p.getRefCode(),
+                    p.getOwnerUserId(),
+                    p.getCategory(),
+                    p.getTitle(),
+                    p.getDescription(),
+                    p.getDeliverables(),
+                    p.getBasePriceFcfa(),
+                    p.getDeliveryDays(),
+                    p.getCity(),
+                    p.getStatus(),
+                    p.getUpdatedAt(),
+                    opts.stream().map(ServiceOptionResponse::from).toList()
+            );
+        }
+    }
+
+    public record QuoteResponse(
+            String refCode,
+            String title,
+            long basePriceFcfa,
+            List<ServiceOptionResponse> includedOptions,
+            long totalFcfa,
+            Short estimatedDeliveryDays
+    ) {}
+}

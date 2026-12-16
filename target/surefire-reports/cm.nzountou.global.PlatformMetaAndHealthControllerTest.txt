@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: cm.nzountou.global.PlatformMetaAndHealthControllerTest
 -------------------------------------------------------------------------------
-Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.622 s -- in cm.nzountou.global.PlatformMetaAndHealthControllerTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.27 s -- in cm.nzountou.global.PlatformMetaAndHealthControllerTest
