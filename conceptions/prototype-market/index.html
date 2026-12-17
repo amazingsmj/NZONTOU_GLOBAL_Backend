@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DYNZ - Prototype</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Splash Screen / Animated App Loader (Playful Coca-Cola Style Commercial) -->
+        <div id="splash-view" class="splash-overlay">
+            <button type="button" class="splash-skip-btn" id="splash-skip-btn">
+                Passer <i class="fa-solid fa-chevron-right"></i>
+            </button>
+            
+            <!-- Stage Light & Shockwave Glows -->
+            <div class="splash-stage-light"></div>
+            <div class="splash-shockwave" id="splash-shockwave"></div>
+            
+            <div class="splash-content">
+                <!-- Playful Interactive Arena for Big DZ close-up -->
+                <div class="splash-logo-container">
+                    <div class="splash-logo-letters" id="splash-letters-arena">
+                        <span class="splash-letter letter-d">D</span>
+                        <span class="splash-letter letter-z">Z</span>
+                    </div>
+                    <div class="splash-logo-sub" id="splash-logo-sub">
+                        <div class="glowing-underline"></div>
+                        <h2 class="splash-brand-title">DYNZ Services</h2>
+                        <span class="shimmer-text">Vendre. Acheter. Mieux et plus encore.</span>
+                    </div>
+                </div>
+
+                <!-- Animated 5 Service Icons Ring / Grid -->
+                <div class="splash-services">
+                    <div class="splash-service-badge badge-auto" id="badge-auto">
+                        <div class="badge-icon"><i class="fa-solid fa-car"></i></div>
+                        <span>Auto</span>
+                    </div>
+                    <div class="splash-service-badge badge-immo" id="badge-immo">
+                        <div class="badge-icon"><i class="fa-solid fa-house-chimney"></i></div>
+                        <span>Immo</span>
+                    </div>
+                    <div class="splash-service-badge badge-event" id="badge-event">
+                        <div class="badge-icon"><i class="fa-solid fa-champagne-glasses"></i></div>
+                        <span>Events</span>
+                    </div>
+                    <div class="splash-service-badge badge-travel" id="badge-travel">
+                        <div class="badge-icon"><i class="fa-solid fa-plane-departure"></i></div>
+                        <span>Voyages</span>
+                    </div>
+                    <div class="splash-service-badge badge-service" id="badge-service">
+                        <div class="badge-icon"><i class="fa-solid fa-handshake"></i></div>
+                        <span>Services</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Home View -->
+        <div id="home-view" class="view" style="display: none;">
+            <header class="glass-header">
+                <div class="logo-header">
+                    <img src="logo.png" alt="DYNZ Logo" class="app-logo">
+                    <span class="ecosystem-tag">NZOUNTOU GLOBAL</span>
+                </div>
+                <div class="filters" id="filter-buttons">
+                    <button class="active" data-filter="all">Tout</button>
+                    <button data-filter="🚗 Automobile">🚗 Auto</button>
+                    <button data-filter="🏠 Immobilier">🏠 Immo</button>
+                    <button data-filter="🎉 Événementiel">🎉 Events</button>
+                    <button data-filter="✈️ Travel Agency">✈️ Voyages</button>
+                    <button data-filter="🛠️ Prestation de Service">🛠️ Services</button>
+                </div>
+            </header>
+
+            <main class="feed" id="feed">
+                <!-- Cards will be injected by JS -->
+            </main>
+        </div>
+
+        <!-- Search View -->
+        <div id="search-view" class="view" style="display: none;">
+            <header class="glass-header">
+                <h1>Recherche</h1>
+            </header>
+            <div class="view-content">
+                <input type="text" class="search-input" placeholder="Ex: Yaris, Terrain, Peinture...">
+                <div class="search-results" id="search-results">
+                    <p class="placeholder-text">Saisissez un mot-clé pour rechercher.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add View (Multi-step Wizard) -->
+        <div id="add-view" class="view" style="display: none;">
+            <header class="glass-header">
+                <h1>Nouvelle Annonce</h1>
+                <div class="wizard-progress">
+                    <span class="step-indicator active" data-step="1">1. Catégorie</span>
+                    <span class="step-indicator" data-step="2">2. Médias</span>
+                    <span class="step-indicator" data-step="3">3. Général</span>
+                    <span class="step-indicator" data-step="4">4. Spécifique</span>
+                </div>
+            </header>
+
+            <div class="view-content">
+                <form class="add-form" id="wizard-form">
+                    <!-- ÉTAPE 1: Choix de la Catégorie -->
+                    <div class="wizard-step step-1 active-step">
+                        <h2 class="step-title">Que souhaitez-vous publier ?</h2>
+                        <div class="category-grid">
+                            <div class="cat-card selected" data-cat="auto">
+                                <div class="cat-icon"><i class="fa-solid fa-car"></i></div>
+                                <h3>AUTOMOBILE</h3>
+                                <p>Véhicules, camions, pièces détachées...</p>
+                            </div>
+                            <div class="cat-card" data-cat="immo">
+                                <div class="cat-icon"><i class="fa-solid fa-house-chimney"></i></div>
+                                <h3>IMMOBILIER</h3>
+                                <p>Terrains titrés, maisons, bails...</p>
+                            </div>
+                            <div class="cat-card" data-cat="event">
+                                <div class="cat-icon"><i class="fa-solid fa-champagne-glasses"></i></div>
+                                <h3>ÉVÉNEMENTIELS</h3>
+                                <p>Ateliers, soirées, billets, sorties...</p>
+                            </div>
+                            <div class="cat-card" data-cat="service">
+                                <div class="cat-icon"><i class="fa-solid fa-handshake"></i></div>
+                                <h3>PRESTATION DE SERVICE</h3>
+                                <p>Artisans, freelances, compétences...</p>
+                            </div>
+                        </div>
+                        <button type="button" class="contact-btn next-step-btn">Continuer <i class="fa-solid fa-arrow-right"></i></button>
+                    </div>
+
+                    <!-- ÉTAPE 2: Médias (Photos & Vidéos) -->
+                    <div class="wizard-step step-2" style="display:none;">
+                        <h2 class="step-title">Photos & Vidéos du bien</h2>
+                        <div class="form-section">
+                            <div class="media-upload-box" id="media-dropzone">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                                <p>Ajouter des photos & vidéos multiples</p>
+                                <span>(Plusieurs photos / vidéos pour valoriser le bien)</span>
+                                <input type="file" id="media-input" multiple accept="image/*,video/*" style="display:none;">
+                            </div>
+                            <div class="media-preview-grid" id="media-preview"></div>
+                        </div>
+                        <div class="wizard-btn-row">
+                            <button type="button" class="btn-secondary prev-step-btn"><i class="fa-solid fa-arrow-left"></i> Retour</button>
+                            <button type="button" class="contact-btn next-step-btn">Continuer <i class="fa-solid fa-arrow-right"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- ÉTAPE 3: Caractéristiques Communes -->
+                    <div class="wizard-step step-3" style="display:none;">
+                        <h2 class="step-title">Caractéristiques Communes</h2>
+                        <div class="form-section">
+                            <label>Titre de l'annonce *</label>
+                            <input type="text" id="wiz-title" placeholder="Ex: Toyota Yaris 2005 ou Terrain Odza" required>
+
+                            <div class="form-row">
+                                <div>
+                                    <label>Prix (FCFA) *</label>
+                                    <input type="number" placeholder="Ex: 1900000" required>
+                                </div>
+                                <div>
+                                    <label>Format de Prix</label>
+                                    <select>
+                                        <option>Prix Global</option>
+                                        <option>Par m²</option>
+                                        <option>Par Personne</option>
+                                        <option>Par Jour / Heure</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="checkbox-row">
+                                <label><input type="checkbox"> Prix Négociable</label>
+                            </div>
+
+                            <div class="form-row">
+                                <div>
+                                    <label>Commission (FCFA)</label>
+                                    <input type="number" placeholder="Ex: 100000">
+                                </div>
+                                <div>
+                                    <label>Votre Statut</label>
+                                    <select>
+                                        <option>Propriétaire Direct</option>
+                                        <option>Agent / Intermédiaire</option>
+                                        <option>Agence Certifiée</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <label>Numéro WhatsApp de contact *</label>
+                            <input type="tel" value="+237 6 " required>
+                        </div>
+                        <div class="wizard-btn-row">
+                            <button type="button" class="btn-secondary prev-step-btn"><i class="fa-solid fa-arrow-left"></i> Retour</button>
+                            <button type="button" class="contact-btn next-step-btn">Continuer <i class="fa-solid fa-arrow-right"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- ÉTAPE 4: Caractéristiques Spécifiques -->
+                    <div class="wizard-step step-4" style="display:none;">
+                        <h2 class="step-title">Caractéristiques Spécifiques</h2>
+                        
+                        <!-- Spécifique AUTO -->
+                        <div class="form-section cat-specific cat-auto">
+                            <label class="section-label">🚗 Caractéristiques Automobile</label>
+                            <div class="form-row">
+                                <div>
+                                    <label>Marque & Modèle</label>
+                                    <input type="text" placeholder="Ex: BMW 525i, Yaris">
+                                </div>
+                                <div>
+                                    <label>Année</label>
+                                    <input type="number" placeholder="Ex: 2005">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div>
+                                    <label>Boîte de vitesse</label>
+                                    <select><option>Manuelle</option><option>Automatique</option></select>
+                                </div>
+                                <div>
+                                    <label>Volant</label>
+                                    <select><option>Volant Direct (LHD)</option><option>Volant Converti</option></select>
+                                </div>
+                            </div>
+                            <label>Options & Équipements</label>
+                            <div class="checkbox-grid">
+                                <label><input type="checkbox"> Climatisation fonctionnelle</label>
+                                <label><input type="checkbox"> Idéal Yango / VTC</label>
+                                <label><input type="checkbox"> Moteur d'origine (non ouvert)</label>
+                                <label><input type="checkbox"> Jamais fait le taxi</label>
+                                <label><input type="checkbox"> Sièges cuir d'origine</label>
+                                <label><input type="checkbox"> Toit ouvrant</label>
+                            </div>
+                        </div>
+
+                        <!-- Spécifique IMMO -->
+                        <div class="form-section cat-specific cat-immo" style="display:none;">
+                            <label class="section-label">🏠 Caractéristiques Immobilier</label>
+                            <div class="form-row">
+                                <div>
+                                    <label>Superficie (m² / Ha)</label>
+                                    <input type="text" placeholder="Ex: 604 m² ou 90 Ha">
+                                </div>
+                                <div>
+                                    <label>Statut Juridique</label>
+                                    <select><option>Terrain Titré</option><option>Domaine National</option><option>Bail</option></select>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div>
+                                    <label>Localisation / Quartier</label>
+                                    <input type="text" placeholder="Ex: Odza, Mballa 2">
+                                </div>
+                                <div>
+                                    <label>Accès routier</label>
+                                    <select><option>Bord de goudron</option><option>Route secondaire</option><option>Piste</option></select>
+                                </div>
+                            </div>
+                            <label>Détails du terrain</label>
+                            <div class="checkbox-grid">
+                                <label><input type="checkbox"> Terrain plat</label>
+                                <label><input type="checkbox"> Morcelable</label>
+                                <label><input type="checkbox"> Zone agricole / fertile</label>
+                                <label><input type="checkbox"> Signataires disponibles</label>
+                            </div>
+                        </div>
+
+                        <!-- Spécifique EVENT -->
+                        <div class="form-section cat-specific cat-event" style="display:none;">
+                            <label class="section-label">🎉 Caractéristiques Événementiel</label>
+                            <div class="form-row">
+                                <div><label>Organisateur</label><input type="text" placeholder="Ex: Nzountou EVENTS"></div>
+                                <div><label>Lieu précis</label><input type="text" placeholder="Ex: Lac D'AKAK"></div>
+                            </div>
+                            <div class="form-row">
+                                <div><label>Date</label><input type="date"></div>
+                                <div><label>Heure</label><input type="time"></div>
+                            </div>
+                            <label>Services inclus</label>
+                            <div class="checkbox-grid">
+                                <label><input type="checkbox"> Repas & Dégustation</label>
+                                <label><input type="checkbox"> Transport A/R</label>
+                                <label><input type="checkbox"> Coaching / Animation</label>
+                                <label><input type="checkbox"> Places limitées</label>
+                            </div>
+                        </div>
+
+                        <!-- Spécifique SERVICE -->
+                        <div class="form-section cat-specific cat-service" style="display:none;">
+                            <label class="section-label">🛠️ Caractéristiques Prestation de Service</label>
+                            <div class="form-row">
+                                <div><label>Domaine d'expertise</label><input type="text" placeholder="Ex: Plomberie, Graphisme"></div>
+                                <div><label>Zone d'intervention</label><input type="text" placeholder="Ex: Yaoundé et environs"></div>
+                            </div>
+                            <label>Garanties</label>
+                            <div class="checkbox-grid">
+                                <label><input type="checkbox"> Devis gratuit</label>
+                                <label><input type="checkbox"> Intervention urgente 24/7</label>
+                                <label><input type="checkbox"> Facture fournie</label>
+                            </div>
+                        </div>
+
+                        <div class="wizard-btn-row">
+                            <button type="button" class="btn-secondary prev-step-btn"><i class="fa-solid fa-arrow-left"></i> Retour</button>
+                            <button type="submit" class="contact-btn publish-final-btn"><i class="fa-solid fa-paper-plane"></i> Publier l'Annonce</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Profile View -->
+        <div id="profile-view" class="view" style="display: none;">
+            <header class="glass-header">
+                <h1>Mon Profil</h1>
+            </header>
+            <div class="view-content profile-content">
+                <div class="profile-header">
+                    <div class="profile-avatar"><i class="fa-solid fa-user"></i></div>
+                    <h2>Admin WhatsApp</h2>
+                    <p>Membre depuis 2026</p>
+                </div>
+                <div class="profile-stats">
+                    <div class="stat"><span class="stat-num">12</span> Annonces</div>
+                    <div class="stat"><span class="stat-num">5</span> Ventes</div>
+                </div>
+                <button class="contact-btn outline-btn" id="btn-replay-splash" style="margin-top: 10px;">
+                    <i class="fa-solid fa-play"></i> Revoir l'animation de chargement
+                </button>
+                <button class="contact-btn outline-btn" id="btn-show-auth">Se déconnecter / Page de Connexion</button>
+            </div>
+        </div>
+
+        <!-- Auth / Login / Signup View -->
+        <div id="auth-view" class="view" style="display: flex;">
+            <div class="auth-container">
+                <!-- Animated Branding Hero -->
+                <div class="auth-hero">
+                    <div class="animated-logo-text">
+                        <span class="logo-letter" style="--i:1">D</span>
+                        <span class="logo-letter" style="--i:2">Z</span>
+                    </div>
+                    <div class="glowing-underline"></div>
+                    <h2 class="auth-brand-name">DYNZ Services</h2>
+                    <p class="auth-tagline">Vendre. Acheter. Mieux et plus encore.</p>
+                </div>
+
+                <!-- Animated Floating Services Showcase -->
+                <div class="services-float-showcase">
+                    <div class="float-icon-item" style="--delay: 0s" title="Automobile">
+                        <i class="fa-solid fa-car"></i>
+                    </div>
+                    <div class="float-icon-item" style="--delay: 0.4s" title="Immobilier">
+                        <i class="fa-solid fa-house-chimney"></i>
+                    </div>
+                    <div class="float-icon-item" style="--delay: 0.8s" title="Événements">
+                        <i class="fa-solid fa-champagne-glasses"></i>
+                    </div>
+                    <div class="float-icon-item" style="--delay: 1.2s" title="Services">
+                        <i class="fa-solid fa-handshake"></i>
+                    </div>
+                </div>
+
+                <!-- Auth Card -->
+                <div class="auth-card">
+                    <div class="auth-tabs">
+                        <button type="button" class="auth-tab-btn active" id="btn-login-tab">Connexion</button>
+                        <button type="button" class="auth-tab-btn" id="btn-signup-tab">Inscription</button>
+                    </div>
+
+                    <form class="auth-form" id="auth-form">
+                        <!-- Signup Only Field -->
+                        <div class="form-group signup-only" style="display: none;">
+                            <label>Nom complet</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-user"></i>
+                                <input type="text" id="auth-name" placeholder="Ex: Jean-Paul Mbida">
+                            </div>
+                        </div>
+
+                        <!-- Phone / WhatsApp -->
+                        <div class="form-group">
+                            <label>Numéro WhatsApp / Téléphone</label>
+                            <div class="input-with-icon">
+                                <i class="fa-brands fa-whatsapp"></i>
+                                <input type="tel" id="auth-phone" value="+237 6 " placeholder="+237 6XX XX XX XX" required>
+                            </div>
+                        </div>
+
+                        <!-- Password -->
+                        <div class="form-group">
+                            <label>Mot de passe / Code PIN</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-lock"></i>
+                                <input type="password" id="auth-password" placeholder="••••••••" required>
+                                <button type="button" class="toggle-pwd-btn" id="toggle-pwd-btn"><i class="fa-solid fa-eye"></i></button>
+                            </div>
+                        </div>
+
+                        <!-- Signup Role Selector -->
+                        <div class="form-group signup-only" style="display: none;">
+                            <label>Je souhaite</label>
+                            <div class="role-selector">
+                                <label class="role-chip selected"><input type="radio" name="role" value="buyer" checked style="display:none;"> Acheter</label>
+                                <label class="role-chip"><input type="radio" name="role" value="seller" style="display:none;"> Vendre (Admin)</label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="contact-btn auth-submit-btn" id="auth-submit-btn">
+                            <i class="fa-solid fa-right-to-bracket"></i> Se connecter
+                        </button>
+
+                        <div class="auth-divider"><span>OU</span></div>
+
+                        <button type="button" class="contact-btn whatsapp-login-btn" id="whatsapp-quick-login">
+                            <i class="fa-brands fa-whatsapp"></i> Connexion Rapide WhatsApp
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detail View -->
+        <div id="detail-view" class="view" style="display: none;">
+            <header class="glass-header detail-header">
+                <button type="button" class="back-nav-btn" id="detail-back-btn">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <h1 id="detail-header-title">Détails de l'annonce</h1>
+                <button type="button" class="icon-action-btn"><i class="fa-regular fa-heart"></i></button>
+            </header>
+            
+            <div class="view-content" id="detail-content">
+                <!-- Content will be injected dynamically -->
+            </div>
+        </div>
+
+        <nav class="bottom-nav glass-nav">
+            <a href="#" class="active" data-target="home-view"><i class="fa-solid fa-house"></i><br>Accueil</a>
+            <a href="#" data-target="search-view"><i class="fa-solid fa-magnifying-glass"></i><br>Recherche</a>
+            <a href="#" class="add-btn" data-target="add-view"><i class="fa-solid fa-plus"></i></a>
+            <a href="#" data-target="home-view"><i class="fa-solid fa-heart"></i><br>Favoris</a>
+            <a href="#" data-target="profile-view"><i class="fa-solid fa-user"></i><br>Profil</a>
+        </nav>
+    </div>
+    <script src="app.js"></script>
+</body>
+
+</html>

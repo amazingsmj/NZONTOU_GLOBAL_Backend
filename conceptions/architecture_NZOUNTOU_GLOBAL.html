@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NZOUNTOU GLOBAL — Architecture Option A (Monolithe Modulaire 8 Schémas + Workers)</title>
+<style>
+:root {
+  --bg: #070d19;
+  --bg-grid: #152238;
+  --surface: #0f172a;
+  --surface-2: #162238;
+  --border: #253552;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --gold: #c89b3c;
+  --gold-soft: #fde68a;
+  --node-bg: #111c32;
+  --node-border: #2b3f63;
+  --zone-bg: rgba(15, 23, 42, 0.56);
+  --pill-bg: #0b1324;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="light"] {
+  --bg: #f1f5f9;
+  --bg-grid: #d4deec;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --gold: #b48324;
+  --gold-soft: #92400e;
+  --node-bg: #ffffff;
+  --node-border: #cbd5e1;
+  --zone-bg: rgba(255, 255, 255, 0.78);
+  --pill-bg: #ffffff;
+  --shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.topbar {
+  background: var(--surface);
+  border-bottom: 2px solid var(--gold);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  z-index: 20;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-badge {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, #060e28, #0a1d56);
+  border: 2px solid var(--gold);
+  display: grid; place-items: center;
+  font-weight: 900; font-size: 13px; color: #fde68a; flex-shrink: 0;
+}
+.brand-title { font-size: 14.5px; font-weight: 800; }
+.brand-title span { color: var(--gold); }
+.brand-sub { font-size: 10.6px; color: var(--muted); font-weight: 600; margin-top: 1px; }
+
+.scenario-bar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.sc-btn {
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+  padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  cursor: pointer; transition: all 0.18s ease; white-space: nowrap;
+}
+.sc-btn:hover { border-color: var(--gold); color: var(--text); }
+.sc-btn.active {
+  background: linear-gradient(135deg, #0a1d56, #16337e);
+  color: #fde68a; border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(200, 155, 60, 0.35);
+}
+
+.top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.icon-btn {
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.icon-btn:hover { border-color: var(--gold); }
+
+.workspace { flex: 1; display: flex; min-height: 0; position: relative; }
+.canvas-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.canvas-wrap {
+  flex: 1; position: relative; overflow: hidden; min-height: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--bg-grid) 1.25px, transparent 1.25px);
+  background-size: 22px 22px;
+  cursor: grab; user-select: none;
+}
+.canvas-wrap.dragging { cursor: grabbing; }
+svg#archSvg { width: 100%; height: 100%; display: block; }
+
+.arch-zone rect { fill: var(--zone-bg); transition: opacity 0.25s ease; }
+.arch-node { cursor: pointer; transition: opacity 0.25s ease; }
+.arch-node.dimmed { opacity: 0.2; }
+.arch-node.active-node .node-box {
+  stroke: var(--gold) !important; stroke-width: 2.5px !important;
+  filter: drop-shadow(0 0 11px rgba(200, 155, 60, 0.45));
+}
+.arch-node.selected-node .node-box {
+  stroke: #38bdf8 !important; stroke-width: 2.8px !important;
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.55));
+}
+.node-box { fill: var(--node-bg); stroke: var(--node-border); stroke-width: 1.5px; }
+.node-box.deferred { stroke-dasharray: 5,4; opacity: 0.85; }
+.node-title { fill: var(--text); font-size: 11.3px; font-weight: 800; }
+.node-sub { fill: var(--muted); font-size: 8.9px; font-weight: 600; }
+
+.arch-edge { transition: opacity 0.25s ease; }
+.arch-edge.dimmed { opacity: 0.13; }
+.arch-edge.active-edge .edge-path {
+  stroke-width: 3px !important;
+  filter: drop-shadow(0 0 5px currentColor);
+}
+.edge-packet { display: none; }
+.arch-edge.active-edge .edge-packet,
+svg.overview-flowing .arch-edge:not(.dimmed) .edge-packet {
+  display: block;
+}
+.edge-lbl-bg { fill: var(--pill-bg); stroke-width: 1px; }
+.edge-lbl-txt { font-size: 8.8px; font-weight: 800; }
+
+.zoom-bar {
+  position: absolute; right: 14px; bottom: 12px;
+  display: flex; gap: 4px; background: var(--surface);
+  border: 1px solid var(--border); padding: 4px; border-radius: 9px;
+  box-shadow: var(--shadow); z-index: 10;
+}
+
+.bottom-bar {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-shrink: 0;
+  z-index: 15;
+}
+.wt-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.wt-controls { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.wt-btn {
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 7px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+  white-space: nowrap;
+}
+.wt-btn:hover:not(:disabled) { border-color: var(--gold); }
+.wt-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.wt-btn.play { background: var(--gold); color: #060e28; border-color: var(--gold); }
+
+.wt-info { min-width: 0; flex: 1; }
+.wt-top-line { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.wt-badge {
+  font-size: 9.8px; font-weight: 800; color: var(--gold-soft);
+  background: rgba(200, 155, 60, 0.16); border: 1px solid rgba(200, 155, 60, 0.45);
+  padding: 1px 7px; border-radius: 999px; text-transform: uppercase; white-space: nowrap;
+}
+.wt-title { font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt-desc { font-size: 11.2px; color: var(--muted); line-height: 1.35; }
+.wt-dots { display: flex; gap: 4px; width: 110px; flex-shrink: 0; }
+.wt-dot { height: 4px; flex: 1; border-radius: 2px; background: var(--border); cursor: pointer; }
+.wt-dot.done { background: rgba(200, 155, 60, 0.55); }
+.wt-dot.current { background: var(--gold); }
+
+.flow-legend {
+  display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
+  justify-content: flex-end; max-width: 590px;
+}
+.flow-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 999px; padding: 3.5px 9px; font-size: 10.3px; font-weight: 700;
+  cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+}
+.flow-chip:hover { border-color: var(--gold); }
+.flow-chip.active { background: rgba(255, 255, 255, 0.08); border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
+.flow-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+.inspector {
+  width: 345px; background: var(--surface); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; z-index: 15;
+}
+.ins-head { padding: 13px 15px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.ins-cat { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; color: var(--gold); margin-bottom: 3px; }
+.ins-title { font-size: 15.5px; font-weight: 800; }
+.ins-sub { font-size: 11.2px; color: var(--muted); margin-top: 2px; font-weight: 600; }
+.ins-body { padding: 13px 15px; display: flex; flex-direction: column; gap: 12px; }
+.ins-sec h4 { font-size: 10.2px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin-bottom: 4px; }
+.ins-sec p { font-size: 12.1px; line-height: 1.48; }
+.ins-sec ul { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.ins-sec li { font-size: 11.7px; line-height: 1.4; padding-left: 12px; position: relative; }
+.ins-sec li::before { content: "▸"; color: var(--gold); position: absolute; left: 0; font-weight: 900; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.tag {
+  font-size: 10.1px; font-weight: 700; padding: 2.5px 7.5px; border-radius: 6px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+}
+.callout {
+  background: rgba(200, 155, 60, 0.1); border: 1px solid rgba(200, 155, 60, 0.35);
+  border-left: 3px solid var(--gold); border-radius: 6px;
+  padding: 8px 10px; font-size: 11.4px; line-height: 1.45;
+}
+@media (max-width: 1180px) {
+  .inspector { width: 295px; }
+  .flow-legend { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge">NG</div>
+    <div>
+      <div class="brand-title">NZOUNTOU <span>GLOBAL</span> — Architecture Option A (Monolithe Modulaire 8 Schémas)</div>
+      <div class="brand-sub">1 Backend Spring Boot (~512 Mo) • 8 Modules Étanches (8 Schémas PG16) • Workers Médias/IA Séparés • VPS OVH 4–8 Go RAM • Paiements Différés Ph.2/3</div>
+    </div>
+  </div>
+  <div class="scenario-bar" id="scenarioBar"></div>
+  <div class="top-actions">
+    <button class="icon-btn" id="themeBtn" title="Basculer thème Sombre / Clair">☀ / 🌙</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <div class="canvas-col">
+    <div class="canvas-wrap" id="canvasWrap">
+      <svg id="archSvg" class="overview-flowing" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <marker id="m-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#38bdf8"/></marker>
+          <marker id="m-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#818cf8"/></marker>
+          <marker id="m-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#f59e0b"/></marker>
+          <marker id="m-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#a855f7"/></marker>
+          <marker id="m-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#2dd4bf"/></marker>
+          <marker id="m-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#f87171"/></marker>
+          <marker id="m-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#4ade80"/></marker>
+          <marker id="m-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#eab308"/></marker>
+          <marker id="m-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1.5 L9 5 L0 8.5 z" fill="#94a3b8"/></marker>
+        </defs>
+        <g id="viewport">
+          <g id="zonesLayer"></g>
+          <g id="edgesLayer"></g>
+          <g id="nodesLayer"></g>
+        </g>
+      </svg>
+
+      <div class="zoom-bar">
+        <button class="wt-btn" id="zoomOutBtn" title="Dézoomer">−</button>
+        <button class="wt-btn" id="zoomResetBtn" title="Réinitialiser vue">100%</button>
+        <button class="wt-btn" id="zoomInBtn" title="Zoomer">+</button>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="wt-left">
+        <div class="wt-controls">
+          <button class="wt-btn" id="prevStepBtn">◀ Préc.</button>
+          <button class="wt-btn play" id="playBtn">⏸ Pause flux</button>
+          <button class="wt-btn" id="nextStepBtn">Suiv. ▶</button>
+        </div>
+        <div class="wt-info">
+          <div class="wt-top-line">
+            <span class="wt-badge" id="wtBadge">Vue Globale</span>
+            <span class="wt-title" id="wtTitle">Option A — Monolithe Modulaire 8 Schémas + Workers Séparés</span>
+            <div class="wt-dots" id="wtDots"></div>
+          </div>
+          <div class="wt-desc" id="wtDesc">1 seul conteneur Spring Boot (~512 Mo) regroupe les 8 modules isolés (extractibles en microservices si besoin) + 1 conteneur Workers Médias &amp; IA dédié.</div>
+        </div>
+      </div>
+
+      <div class="flow-legend" id="flowLegend"></div>
+    </div>
+  </div>
+
+  <aside class="inspector" id="inspector">
+    <div class="ins-head">
+      <div class="ins-cat" id="insCat">Module Sélectionné</div>
+      <div class="ins-title" id="insTitle">Module feed (Remplace WhatsApp)</div>
+      <div class="ins-sub" id="insSub">Dans Backend Spring Boot • Schéma feed_db</div>
+    </div>
+    <div class="ins-body" id="insBody"></div>
+  </aside>
+</div>
+
+<script>
+const ZONES = [
+  { x: 18,   y: 72,  w: 178, h: 554, label: "1. CLIENTS & SURFACES", color: "#38bdf8" },
+  { x: 222,  y: 72,  w: 186, h: 554, label: "2. EDGE & REVERSE PROXY", color: "#818cf8" },
+  { x: 434,  y: 72,  w: 452, h: 554, label: "3. BACKEND MODULAIRE (1 CONTENEUR SPRING BOOT)", color: "#c89b3c" },
+  { x: 912,  y: 72,  w: 224, h: 554, label: "4. ASYNC & WORKERS SÉPARÉS", color: "#2dd4bf" },
+  { x: 1162, y: 72,  w: 420, h: 554, label: "5. 8 SCHÉMAS PG16 + REDIS + MINIO", color: "#eab308" },
+  { x: 18,   y: 674, w: 1564, h: 190, label: "6. PASSERELLES EXTERNES, IA, RÉSEAUX SOCIAUX & OPS VPS OVH", color: "#4ade80" }
+];
+
+// Inner Monolith container box rendered inside Zone 3
+const MONOLITH_BOX = {
+  x: 448, y: 96, w: 424, h: 486,
+  label: "CONTENEUR API UNIQUE (~512 Mo RAM) • APPELS IN-PROCESS",
+  color: "#c89b3c"
+};
+
+const FLOW_GROUPS = [
+  { id: "all",     label: "Tous les flux",     color: "#c89b3c" },
+  { id: "gateway", label: "Edge & In-Process", color: "#38bdf8" },
+  { id: "auth",    label: "Module IAM & 2FA",  color: "#818cf8" },
+  { id: "cqrs",    label: "Fil Unifié CQRS",   color: "#2dd4bf" },
+  { id: "events",  label: "Outbox → Streams",  color: "#a855f7" },
+  { id: "upload",  label: "Upload & ClamAV",   color: "#f59e0b" },
+  { id: "vault",   label: "Coffre & Backups",  color: "#eab308" },
+  { id: "ext",     label: "WA / Gemini / FB",  color: "#4ade80" },
+  { id: "cache",   label: "Redis Locks",       color: "#f87171" }
+];
+
+function iconSvg(kind) {
+  switch (kind) {
+    case "browser":
+      return `
+        <rect x="-20" y="-15" width="40" height="27" rx="4" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.5"/>
+        <line x1="-20" y1="-8" x2="20" y2="-8" stroke="#60a5fa" stroke-width="1.3"/>
+        <circle cx="-14" cy="-11.5" r="1.4" fill="#f87171"/><circle cx="-9" cy="-11.5" r="1.4" fill="#fbbf24"/><circle cx="-4" cy="-11.5" r="1.4" fill="#4ade80"/>
+        <circle cx="0" cy="2" r="7" fill="none" stroke="#93c5fd" stroke-width="1.3"/>
+        <ellipse cx="0" cy="2" rx="3" ry="7" fill="none" stroke="#93c5fd" stroke-width="1.1"/>`;
+    case "console":
+      return `
+        <rect x="-20" y="-15" width="40" height="27" rx="4" fill="#0f172a" stroke="#c89b3c" stroke-width="1.6"/>
+        <rect x="-15" y="-10" width="10" height="17" rx="2" fill="#1e293b" stroke="#64748b" stroke-width="1"/>
+        <rect x="-2" y="-10" width="17" height="7" rx="1.5" fill="#1e3a8a"/>
+        <rect x="-2" y="-1" width="8" height="8" rx="1.5" fill="#0f766e"/>
+        <rect x="8" y="-1" width="7" height="8" rx="1.5" fill="#7c3aed"/>`;
+    case "mobile":
+      return `
+        <rect x="-12" y="-18" width="24" height="34" rx="5" fill="#0c4a6e" stroke="#38bdf8" stroke-width="1.6"/>
+        <rect x="-8" y="-11" width="16" height="20" rx="2" fill="#082f49"/>
+        <rect x="-3.5" y="-4" width="7" height="7" fill="#fde68a"/>
+        <circle cx="0" cy="12" r="1.6" fill="#7dd3fc"/>`;
+    case "cloudshield":
+      return `
+        <path d="M-18 7 C-22 7 -25 3 -24 -2 C-23 -7 -19 -9 -14 -8 C-12 -15 -5 -18 2 -16 C8 -14 13 -9 13 -3 C19 -3 22 1 22 5 C22 10 18 12 13 12 L-15 12 C-18 12 -20 9 -18 7 Z" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.6"/>
+        <path d="M0 -7 L9 -3 L9 4 C9 9 4 13 0 15 C-4 13 -9 9 -9 4 L-9 -3 Z" fill="#0f172a" stroke="#fde68a" stroke-width="1.5"/>
+        <path d="M-3.5 3.5 L-1 6 L4.5 0" fill="none" stroke="#4ade80" stroke-width="1.7" stroke-linecap="round"/>`;
+    case "proxy":
+      return `
+        <rect x="-20" y="-14" width="40" height="28" rx="6" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.6"/>
+        <path d="M-11 0 L-2 0 L6 -6 M-2 0 L6 6" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="9" cy="-6" r="2.6" fill="#fde68a"/><circle cx="9" cy="6" r="2.6" fill="#2dd4bf"/>`;
+    case "iam":
+      return `
+        <path d="M0 -15 L12 -9 L12 0 C12 7 6 12 0 15 C-6 12 -12 7 -12 0 L-12 -9 Z" fill="#312e81" stroke="#a78bfa" stroke-width="1.6"/>
+        <rect x="-5.5" y="-2" width="11" height="8" rx="2" fill="#fde68a"/>
+        <path d="M-3 -2 L-3 -5 C-3 -7.5 3 -7.5 3 -5 L3 -2" fill="none" stroke="#fde68a" stroke-width="1.7"/>`;
+    case "feed":
+      return `
+        <rect x="-19" y="-13" width="38" height="26" rx="5" fill="#115e59" stroke="#2dd4bf" stroke-width="1.7"/>
+        <line x1="-12" y1="-5" x2="12" y2="-5" stroke="#fde68a" stroke-width="2.1" stroke-linecap="round"/>
+        <line x1="-12" y1="1" x2="8" y2="1" stroke="#99f6e4" stroke-width="1.9" stroke-linecap="round"/>
+        <line x1="-12" y1="7" x2="11" y2="7" stroke="#99f6e4" stroke-width="1.9" stroke-linecap="round"/>`;
+    case "pillar-immo":
+      return `<rect x="-14" y="-11" width="28" height="20" rx="4" fill="#78350F" stroke="#C8921F" stroke-width="1.6"/><polygon points="-10,2 0,-6 10,2" fill="#fde68a"/><rect x="-5.5" y="2" width="11" height="6" fill="#fbbf24"/>`;
+    case "pillar-auto":
+      return `<rect x="-14" y="-11" width="28" height="20" rx="4" fill="#1E3A8A" stroke="#3B82F6" stroke-width="1.6"/><rect x="-9" y="-3" width="18" height="7" rx="3" fill="#93c5fd"/><circle cx="-5.5" cy="5.5" r="2.2" fill="#fde68a"/><circle cx="5.5" cy="5.5" r="2.2" fill="#fde68a"/>`;
+    case "pillar-events":
+      return `<rect x="-14" y="-11" width="28" height="20" rx="4" fill="#581C87" stroke="#A855F7" stroke-width="1.6"/><rect x="-7.5" y="-5.5" width="15" height="10" rx="2" fill="#e9d5ff"/><circle cx="0" cy="-0.5" r="2.8" fill="#6b21a8"/>`;
+    case "pillar-travel":
+      return `<rect x="-14" y="-11" width="28" height="20" rx="4" fill="#075985" stroke="#38BDF8" stroke-width="1.6"/><path d="M-7 3 L7 -4 L2 5 L-1 1 Z" fill="#e0f2fe"/>`;
+    case "pillar-ps":
+      return `<rect x="-14" y="-11" width="28" height="20" rx="4" fill="#14532D" stroke="#22C55E" stroke-width="1.6"/><rect x="-6.5" y="-4.5" width="13" height="9" rx="2" fill="#dcfce7"/><line x1="-3.5" y1="-1" x2="3.5" y2="-1" stroke="#15803d" stroke-width="1.5"/>`;
+    case "server":
+      return `
+        <rect x="-17" y="-13" width="34" height="7" rx="2" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.3"/>
+        <rect x="-17" y="-3" width="34" height="7" rx="2" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.3"/>
+        <rect x="-17" y="7" width="34" height="7" rx="2" fill="#1e3a8a" stroke="#c89b3c" stroke-width="1.3"/>`;
+    case "momo":
+      return `
+        <rect x="-19" y="-12" width="38" height="22" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3,2"/>
+        <text x="0" y="2.5" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-weight="900">PHASE 2/3</text>`;
+    case "queue":
+      return `
+        <rect x="-23" y="-11" width="46" height="22" rx="11" fill="#2e1065" stroke="#a855f7" stroke-width="1.7"/>
+        <rect x="-14" y="-5" width="8" height="10" rx="2" fill="#c084fc"/>
+        <rect x="-3" y="-5" width="8" height="10" rx="2" fill="#e879f9"/>
+        <rect x="8" y="-5" width="8" height="10" rx="2" fill="#fde68a"/>`;
+    case "gears":
+      return `
+        <circle cx="-8" cy="-3" r="10.5" fill="#134e4a" stroke="#2dd4bf" stroke-width="2" stroke-dasharray="4 2.5"/>
+        <circle cx="-8" cy="-3" r="4" fill="#0f172a" stroke="#2dd4bf" stroke-width="1.4"/>
+        <circle cx="10" cy="6" r="8.5" fill="#134e4a" stroke="#fde68a" stroke-width="1.8" stroke-dasharray="3.5 2"/>
+        <circle cx="10" cy="6" r="3" fill="#0f172a" stroke="#fde68a" stroke-width="1.4"/>`;
+    case "cron":
+      return `
+        <circle cx="0" cy="0" r="14" fill="#1e293b" stroke="#f59e0b" stroke-width="1.7"/>
+        <line x1="0" y1="0" x2="0" y2="-7.5" stroke="#fde68a" stroke-width="2" stroke-linecap="round"/>
+        <line x1="0" y1="0" x2="6.5" y2="2.5" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>`;
+    case "db":
+      return `
+        <path d="M-21 -12 L-21 10 C-21 17 21 17 21 10 L21 -12 Z" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.7"/>
+        <ellipse cx="0" cy="-12" rx="21" ry="6.5" fill="#2563eb" stroke="#93c5fd" stroke-width="1.6"/>
+        <path d="M-21 -2 C-21 4 21 4 21 -2" fill="none" stroke="#93c5fd" stroke-width="1.3"/>
+        <path d="M-21 5 C-21 11 21 11 21 5" fill="none" stroke="#fde68a" stroke-width="1.3"/>`;
+    case "redis":
+      return `
+        <polygon points="0,-18 19,-9 19,9 0,18 -19,9 -19,-9" fill="#7f1d1d" stroke="#f87171" stroke-width="1.7"/>
+        <polygon points="2,-11 -5,1 0,1 -2,11 6,-2 1,-2" fill="#fde68a"/>`;
+    case "bucket-amber":
+      return `
+        <path d="M-16 -10 L-12 13 C-12 16 12 16 12 13 L16 -10 Z" fill="#78350f" stroke="#f59e0b" stroke-width="1.6"/>
+        <ellipse cx="0" cy="-10" rx="16" ry="4.5" fill="#b45309" stroke="#fcd34d" stroke-width="1.4"/>
+        <text x="0" y="6" text-anchor="middle" fill="#fde68a" font-size="10.5" font-weight="900">!</text>`;
+    case "bucket-cyan":
+      return `
+        <path d="M-16 -10 L-12 13 C-12 16 12 16 12 13 L16 -10 Z" fill="#164e63" stroke="#22d3ee" stroke-width="1.6"/>
+        <ellipse cx="0" cy="-10" rx="16" ry="4.5" fill="#0891b2" stroke="#67e8f9" stroke-width="1.4"/>
+        <polygon points="-4,-1 6,3.5 -4,8" fill="#ecfeff"/>`;
+    case "bucket-vault":
+      return `
+        <path d="M-16 -10 L-12 13 C-12 16 12 16 12 13 L16 -10 Z" fill="#422006" stroke="#eab308" stroke-width="1.7"/>
+        <ellipse cx="0" cy="-10" rx="16" ry="4.5" fill="#a16207" stroke="#fde047" stroke-width="1.4"/>
+        <rect x="-4.5" y="0" width="9" height="7" rx="1.6" fill="#fef08a"/>`;
+    case "whatsapp":
+      return `
+        <path d="M0 -16 C10 -16 18 -8 18 0 C18 8 10 15 0 15 C-3 15 -6 14 -9 13 L-16 16 L-13 8 C-15 6 -17 3 -17 0 C-17 -8 -9 -16 0 -16 Z" fill="#14532d" stroke="#4ade80" stroke-width="1.6"/>
+        <path d="M-5 -4 C-5 -4 -6 3 2 7 C5 8 7 5 7 5" fill="none" stroke="#dcfce7" stroke-width="1.9" stroke-linecap="round"/>`;
+    case "ai":
+      return `
+        <circle cx="0" cy="0" r="16" fill="#134e4a" stroke="#5eead4" stroke-width="1.6"/>
+        <path d="M0 -10 L3 -3 L10 0 L3 3 L0 10 L-3 3 L-10 0 L-3 -3 Z" fill="#fde68a"/>`;
+    case "social":
+      return `
+        <circle cx="-8" cy="-4" r="6" fill="#1d4ed8" stroke="#93c5fd" stroke-width="1.3"/>
+        <circle cx="8" cy="-4" r="6" fill="#9333ea" stroke="#e9d5ff" stroke-width="1.3"/>
+        <circle cx="0" cy="8" r="6" fill="#0f766e" stroke="#5eead4" stroke-width="1.3"/>`;
+    case "obs":
+      return `
+        <rect x="-20" y="-14" width="40" height="28" rx="4" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+        <polyline points="-15,5 -8,-3 -1,3 6,-7 15,-1" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>`;
+    case "cicd":
+      return `
+        <circle cx="-11" cy="0" r="6.5" fill="#0f172a" stroke="#c89b3c" stroke-width="1.6"/>
+        <line x1="-4.5" y1="0" x2="4.5" y2="0" stroke="#94a3b8" stroke-width="1.8"/>
+        <circle cx="11" cy="0" r="6.5" fill="#0f172a" stroke="#4ade80" stroke-width="1.6"/>`;
+  }
+}
+
+const NODES = {
+  "web-public": {
+    cx: 107, cy: 166, w: 150, h: 86, icon: "browser", cat: "Client Web Public",
+    title: "Portail Web SSR/PWA", sub: "nzountou.cm • Nuxt / Next",
+    role: "Vitrine SEO et fil unifié remplaçant le groupe WhatsApp pour la Diaspora et le Cameroun : recherche multi-pôles, fiches détaillées, comparateur PDF et liens WhatsApp.",
+    stack: ["Nuxt 3 / Next.js SSR", "TypeScript Strict", "OpenGraph Dynamique", "Direct PUT MinIO"],
+    security: ["Compression WebP navigateur sur 3G", "Aucune commission courtier exposée aux acheteurs", "Liens /r/{ref} canons sans scraping de numéro"],
+    callout: "Reçoit toutes ses données depuis le Backend Modulaire unique via Traefik."
+  },
+  "backoffice": {
+    cx: 107, cy: 336, w: 150, h: 86, icon: "console", cat: "Client Back-Office Pro",
+    title: "Console Admin Web", sub: "admin.nzountou.cm • Vue 3",
+    role: "Poste de travail des courtiers, partenaires certifiés et Super-Admins : Studio Import IA WhatsApp, validation anti-doublon côte-à-côte et gestion des offres.",
+    stack: ["Vue 3 Composition API", "TypeScript Strict", "Studio Split-Screen", "Modération Côte-à-Côte"],
+    security: ["Sous-domaine isolé admin.nzountou.cm", "2FA TOTP obligatoire (anti-SIM Swap)", "Validation serveur de chaque transition"],
+    callout: "Les médias lourds et documents (.pdf/.docx) partent directement vers MinIO Quarantaine."
+  },
+  "mobile-app": {
+    cx: 107, cy: 506, w: 150, h: 86, icon: "mobile", cat: "Client Mobile Terrain",
+    title: "App Mobile Terrain", sub: "PWA J1 → Flutter Ph.3",
+    role: "Fil d'opportunités mobile et outil terrain : bascule Disponible/Réservé/Vendu en 1 tap, alertes push, import IA nomade et scan QR Events.",
+    stack: ["PWA Installable J1", "Flutter (Phase 3)", "Web Push / FCM", "Deep-Links /r/..."],
+    security: ["Tokens rotatifs chiffrés", "Confirmation fraîcheur J+15 en 1 tap", "Signalement rapide d'annonce déjà vendue"],
+    callout: "Remplace l'usage quotidien du groupe WhatsApp sur smartphone."
+  },
+  "cloudflare": {
+    cx: 315, cy: 210, w: 156, h: 88, icon: "cloudshield", cat: "Edge CDN & Protection (Gratuit)",
+    title: "Cloudflare Free", sub: "WAF • Turnstile • CDN",
+    role: "Absorbe DDoS/bots avant le VPS OVH et met en cache les images WebP / vidéos HLS servies par MinIO Public.",
+    stack: ["Cloudflare Free CDN", "Turnstile Anti-Bot", "WAF Edge", "Masquage IP VPS"],
+    security: ["Rate-limit Edge anti-spam OTP", "Zéro trafic média vidéo sur le VPS API", "TLS 1.3 Strict"],
+    callout: "Protège gratuitement le VPS OVH et divise par 10 la bande passante consommée."
+  },
+  "traefik": {
+    cx: 315, cy: 420, w: 156, h: 92, icon: "proxy", cat: "Reverse Proxy VPS OVH",
+    title: "Traefik / Caddy", sub: "TLS 1.3 • Reverse Proxy • WAF",
+    role: "Remplace un api-gateway JVM séparé : termine TLS interne sur le VPS OVH, applique le rate-limiting et achemine le trafic vers l'unique Backend Spring Boot 3 (et MinIO).",
+    stack: ["Traefik / Caddy (~30 Mo RAM)", "TLS Let's Encrypt", "Headers X-Forwarded-*", "Zéro latence Gateway JVM"],
+    security: ["Le Backend vérifie lui-même JWT HS256 & RBAC via Spring Security", "Isolation réseau Docker interne", "Economie ~400 Mo RAM vs Spring Cloud Gateway"],
+    callout: "Sur Option A, Traefik suffit largement devant le Monolithe Modulaire Spring Boot."
+  },
+  "iam-mod": {
+    cx: 536, cy: 156, w: 154, h: 70, icon: "iam", cat: "Module #1 (Monolithe) — Socle Identité",
+    title: "Module iam", sub: "OTP • 2FA • iam_db (2 tbl)",
+    role: "Module Spring Security interne gérant utilisateurs (BUYER, PARTNER, ADMIN, SUPER_ADMIN), OTP WhatsApp +237 (Redis Lua), 2FA TOTP AES-256-GCM et sessions JWT.",
+    stack: ["Package modules.iam", "Schéma iam_db", "Redis OTP Lua (TTL 5m)", "TOTP RFC 6238"],
+    security: ["Anti-SIM Swap : OTP bloqué 403 pour PARTNER/ADMIN", "Verrou PESSIMISTIC_WRITE sur refresh token", "Zéro FK entrante depuis d'autres schémas"],
+    callout: "Authentifie directement toute requête entrante en mémoire (0 appel réseau vers un auth-service)."
+  },
+  "media-mod": {
+    cx: 536, cy: 256, w: 154, h: 70, icon: "server", cat: "Module #2 (Monolithe) — Socle Médias",
+    title: "Module media", sub: "MinIO • pHash • media_db",
+    role: "Génère les URLs pré-signées MinIO Quarantaine, enregistre media_assets (PUBLIC vs PRIVATE_VAULT) et gère les alertes anti-doublon duplicate_flags.",
+    stack: ["Package modules.media", "Schéma media_db (2 tbl)", "MinIO S3 SDK", "4 ENUMs explicites"],
+    security: ["Liens logiques (domain, entity_id) sans FK inter-schémas", "Coffres privés (Titres Fonciers, Visas, DOCX) protégés", "Unicité couverture uq_media_single_cover"],
+    callout: "Délègue les tâches lourdes (ClamAV, FFmpeg HLS, pHash) au conteneur Workers séparé via Redis."
+  },
+  "feed-mod": {
+    cx: 536, cy: 378, w: 154, h: 92, icon: "feed", cat: "Module #3 (Monolithe) — Remplaçant WhatsApp",
+    title: "Module feed", sub: "Fil Unifié • feed_db (4 tbl)",
+    role: "Cœur du remplacement WhatsApp : sert le fil d'actualité unifié CQRS (feed_items), recherche floue pg_trgm, favoris (baisse de prix), alertes WhatsApp, leads & signalement « déjà vendu ».",
+    stack: ["Package modules.feed", "Schéma feed_db (4 tbl)", "CQRS Read-Model", "pg_trgm + unaccent"],
+    security: ["Aucune FK SQL vers les 5 pôles (sync via Outbox / Event)", "Commission courtier jamais projetée dans feed_db", "Suivi leads sans bloquer le contact direct"],
+    callout: "Synchronisé proprement via Outbox/Events internes : prêt à être extrait sans changer l'API."
+  },
+  "payment-mod": {
+    cx: 536, cy: 526, w: 154, h: 66, icon: "momo", deferred: true, cat: "Module Différé — Phase 2/3",
+    title: "Module payment", sub: "OM / MoMo • Différé Ph.2/3",
+    role: "Encaissement Orange Money / MTN MoMo (Campay/NotchPay) différé en Phase 2/3 car NZOUNTOU GLOBAL privilégie la mise en relation directe au démarrage.",
+    stack: ["Phase 2 / 3 Uniquement", "Aucun schéma au Jour 1", "Extractible si besoin"],
+    security: ["Sera isolé dans son propre schéma avec idempotency keys & webhooks HMAC"],
+    callout: "Zéro complexité financière inutile au MVP."
+  },
+  "immo-mod": {
+    cx: 760, cy: 144, w: 184, h: 62, icon: "pillar-immo", cat: "Module #4 (Monolithe) — Pôle IMMO",
+    title: "Module immo", sub: "Terrains • TF • immo_db (1 tbl)",
+    role: "Gère immeubles de rapport, villas, terrains titrés, locations, immatriculation & lotissements dans son schéma strict immo_db.properties (19 cols, 3 ENUMs).",
+    stack: ["Package modules.immo", "Schéma immo_db", "0 JSONB fourre-tout", "Extractible Microservice"],
+    security: ["Accès restreint à immo_db uniquement", "Commission masquée aux acheteurs", "Expiration fraîcheur J+15"],
+    callout: "1 table dédiée dans immo_db, 0 surcharge JVM supplémentaire."
+  },
+  "auto-mod": {
+    cx: 760, cy: 222, w: 184, h: 62, icon: "pillar-auto", cat: "Module #5 (Monolithe) — Pôle AUTO",
+    title: "Module auto", sub: "Vente • VTC • auto_db (1 tbl)",
+    role: "Gère véhicules (vente, location, VTC/Yango, 4x4, pièces) dans auto_db.vehicles (20 cols, 4 ENUMs) avec filtres LHD/Converti, moteur non ouvert, jamais taxi.",
+    stack: ["Package modules.auto", "Schéma auto_db", "4 ENUMs typés", "Extractible Microservice"],
+    security: ["Critères mécaniques validés côté serveur", "Commission isolée des vues publiques"],
+    callout: "Requêtes rapides indexées sur brand, model et category sans JSONB."
+  },
+  "events-mod": {
+    cx: 760, cy: 300, w: 184, h: 62, icon: "pillar-events", cat: "Module #6 (Monolithe) — Pôle EVENTS",
+    title: "Module events", sub: "Photo • Pass • events_db (2 tbl)",
+    role: "Gère prestations Photo/Vidéo 4K/Drone/Wedding Planner et sorties/billetterie QR dans events_db (event_offers + event_registrations, 3 ENUMs).",
+    stack: ["Package modules.events", "Schéma events_db", "Jauge places atomique", "Extractible Microservice"],
+    security: ["ON DELETE RESTRICT sur offres avec inscrits", "Token QR unique par pass"],
+    callout: "Inscriptions et jauge temps réel prêtes pour mise en relation directe."
+  },
+  "travel-mod": {
+    cx: 760, cy: 378, w: 184, h: 62, icon: "pillar-travel", cat: "Module #7 (Monolithe) — Pôle TRAVEL AGENCY",
+    title: "Module travel", sub: "Études • Travail • travel_db",
+    role: "Gère programmes Études, Travail, Formations certifiantes, Billets, Visas, Séjours & Navettes + suivi des dossiers candidats (travel_files) dans travel_db.",
+    stack: ["Package modules.travel", "Schéma travel_db", "3 ENUMs métier", "Extractible Microservice"],
+    security: ["Pièces sensibles dans media_db PRIVATE_VAULT", "Suivi étape par étape INQUIRY → APPROVED"],
+    callout: "Couvre l'intégralité du périmètre Travel Agency validé."
+  },
+  "ps-mod": {
+    cx: 760, cy: 456, w: 184, h: 62, icon: "pillar-ps", cat: "Module #8 (Monolithe) — Pôle P.S. (DYNZ)",
+    title: "Module ps (DYNZ)", sub: "Formalis. 175k • ps_db (2 tbl)",
+    role: "Gère formalisation d'entreprise (175 000 FCFA, RCCM/NIU), design/branding, artisans et options devis cochables dans ps_db (service_packages + service_options).",
+    stack: ["Package modules.ps", "Schéma ps_db", "Calcul devis serveur", "Extractible Microservice"],
+    security: ["Calcul du total forfait + options exécuté côté backend", "Zéro FK vers d'autres schémas"],
+    callout: "Prêt pour les devis B2B/B2C transmis en un clic sur WhatsApp."
+  },
+  "outbox-bus": {
+    cx: 1024, cy: 196, w: 174, h: 90, icon: "queue", cat: "Bus Asynchrone & Outbox",
+    title: "Outbox → Redis Streams", sub: "OfferPublished • Jobs P0/P1/P2",
+    role: "Relaye les événements des 5 pôles vers le module feed (sync CQRS) et distribue les tâches lourdes vers le conteneur Workers Médias/IA sans bloquer l'API.",
+    stack: ["Outbox Pattern", "Redis Streams / BullMQ", "3 Voies P0 / P1 / P2", "~150 Mo RAM"],
+    security: ["Remplace Kafka sur VPS OVH", "Garantit 0 perte entre pôles, alertes WhatsApp et workers"],
+    callout: "Même avec 1 seul Backend Spring Boot, l'asynchronisme isole l'API des tâches lentes."
+  },
+  "workers": {
+    cx: 1024, cy: 360, w: 174, h: 92, icon: "gears", cat: "Conteneur Workers Séparé (CPU/RAM)",
+    title: "Workers Médias & IA", sub: "ClamAV • WebP/HLS • Gemini",
+    role: "Seul autre conteneur applicatif séparé de l'API : exécute antivirus ClamAV, transcodage FFmpeg HLS, hash anti-doublon pHash et import IA Gemini Flash avec limites CPU Docker.",
+    stack: ["Conteneur Isolé Docker", "ClamAV + FFmpeg HLS", "pHash 64-bit", "Gemini Flash JSON"],
+    security: ["Plafonné à 2 vCPU max pour ne jamais geler le Backend API", "Suppression EXIF/GPS", "Rejet des fichiers infectés en Quarantaine"],
+    callout: "C'est le seul bloc qui mérite réellement son propre processus séparé au Jour 1 sur VPS OVH."
+  },
+  "freshness-cron": {
+    cx: 1024, cy: 524, w: 174, h: 86, icon: "cron", cat: "Fiabilité Terrain",
+    title: "Cron Fraîcheur J+15", sub: "Relance WA • Auto-Expiration",
+    role: "Vérifie expires_at sur les offres actives, envoie un message WhatsApp de confirmation 1-clic à J+15 et expire automatiquement les offres sans réponse.",
+    stack: ["Spring Scheduler / Job", "WhatsApp 1-Clic", "Auto-Expiration EXPIRED"],
+    security: ["Maintient > 95 % d'annonces réellement disponibles"],
+    callout: "Résout l'obsolescence typique des groupes WhatsApp."
+  },
+  "postgres": {
+    cx: 1272, cy: 214, w: 184, h: 138, icon: "db", cat: "PostgreSQL 16 (8 Schémas Isolés)",
+    title: "PG16 — 8 Schémas Isolés", sub: "iam•media•feed•immo•auto•evt•trv•ps",
+    role: "Base PostgreSQL 16 unique hébergeant 8 schémas strictement isolés (16 tables, 25 ENUMs, 0 FK inter-schémas). Chaque module Spring Boot possède ses propres entités/repositories cloisonnés sur son schéma.",
+    stack: ["8 Schémas PostgreSQL 16", "0 FK Inter-Schémas", "pg_trgm + unaccent", "Backups WAL Chiffrés"],
+    security: ["Extraction future en microservice = déplacer 1 module + 1 schéma sans refactorer le SQL", "Scripts prêts dans schemas/01..08"],
+    callout: "Allie simplicité d'exploitation (1 seule BDD PG16) et discipline architecturale stricte."
+  },
+  "redis": {
+    cx: 1272, cy: 458, w: 184, h: 94, icon: "redis", cat: "Mémoire Rapide, OTP & Streams",
+    title: "Redis 7 / Valkey", sub: "OTP • Locks • Streams P0/P1/P2",
+    role: "Stocke OTP WhatsApp hashés (TTL 5m), compteurs anti-bruteforce, cache et files Streams P0/P1/P2 pour les Workers.",
+    stack: ["Redis 7 AOF", "Scripts Lua Atomiques", "Redis Streams", "~150 Mo RAM"],
+    security: ["Zéro OTP en PostgreSQL", "Verrouillage 5 échecs login / anti-replay TOTP"],
+    callout: "Léger, atomique et éprouvé."
+  },
+  "r2-quarantine": {
+    cx: 1496, cy: 158, w: 146, h: 86, icon: "bucket-amber", cat: "Stockage S3 Zero-Trust",
+    title: "MinIO Quarantaine", sub: "Upload Direct 3G • TUS",
+    role: "Reçoit en direct les uploads navigateurs/mobiles via Pre-Signed URL sans transiter par le Backend Spring Boot.",
+    stack: ["MinIO S3 Compatible", "Pre-Signed PUT", "Purge 24h"],
+    security: ["Accès lecture bloqué au public"],
+    callout: "Sas d'isolation obligatoire avant scan ClamAV."
+  },
+  "r2-public": {
+    cx: 1496, cy: 326, w: 146, h: 86, icon: "bucket-cyan", cat: "Stockage Public CDN",
+    title: "MinIO Public (CDN)", sub: "WebP <180 Ko • HLS ABR",
+    role: "Héberge les images WebP optimisées/filigranées et vidéos HLS validées, servies derrière Cloudflare CDN.",
+    stack: ["Bucket Public", "Cache Cloudflare", "WebP + HLS"],
+    security: ["Zéro métadonnée EXIF/GPS"],
+    callout: "Rapide même sur connexion 3G au Cameroun."
+  },
+  "r2-vault": {
+    cx: 1496, cy: 494, w: 146, h: 86, icon: "bucket-vault", cat: "Coffre Documentaire Privé",
+    title: "MinIO Coffre Privé", sub: "TF • Visas • DOCX → KMS",
+    role: "Protège Titres Fonciers, passeports/visas et contrats DOCX avec accès par URL signée temporaire (60s) après vérification RBAC.",
+    stack: ["SSE-KMS / Versioning", "Pre-Signed GET (60s)", "Sync S3 Hors-VPS"],
+    security: ["Réplication chiffrée hors-VPS OVH"],
+    callout: "Confidentialité maximale des dossiers sensibles."
+  },
+  "ext-whatsapp": {
+    cx: 180, cy: 768, w: 204, h: 86, icon: "whatsapp", cat: "Passerelle Messagerie Principale",
+    title: "WhatsApp Business API", sub: "OTP • Alertes • Contacts • J+15",
+    role: "Délivre OTP acheteurs, alertes critères, contacts acheteur-vendeur et relances fraîcheur J+15.",
+    stack: ["Meta Cloud API", "Templates 24h", "Webhook HMAC"],
+    security: ["Signature X-Hub-Signature-256 vérifiée"],
+    callout: "Pont fluide avec les usages WhatsApp terrain."
+  },
+  "ext-gemini": {
+    cx: 482, cy: 768, w: 204, h: 86, icon: "ai", cat: "Intelligence Artificielle",
+    title: "Gemini Flash IA", sub: "Import Magique WhatsApp",
+    role: "Extrait en < 5 s les champs structurés depuis un message WhatsApp brut vers les colonnes typées des 5 pôles.",
+    stack: ["Gemini Flash JSON Schema", "Prompt Cameroun", "Validation Serveur"],
+    security: ["Validation humaine obligatoire avant publication"],
+    callout: "Accélère la saisie sans sacrifier la rigueur SQL."
+  },
+  "ext-social": {
+    cx: 784, cy: 768, w: 204, h: 86, icon: "social", cat: "Acquisition & Relais Social",
+    title: "Réseaux Sociaux Pôles", sub: "FB • IG • YT • TikTok",
+    role: "Relais 1-clic vers les pages Facebook des 5 pôles (AUTO, IMMO, EVENTS, P.S., TRAVEL AGENCY), Instagram, YouTube et TikTok.",
+    stack: ["Liens Courts /r/{ref}", "Cartes OpenGraph 1200x630"],
+    security: ["Tracking UTM / wa_clicks"],
+    callout: "Fédère le trafic social vers la plateforme."
+  },
+  "obs": {
+    cx: 1086, cy: 768, w: 204, h: 86, icon: "obs", cat: "Supervision & Audit",
+    title: "Observabilité & Audit", sub: "Logs • Métriques • Uptime",
+    role: "Supervise 1 seul Backend + Workers + Postgres + Redis + MinIO : beaucoup plus simple à opérer qu'une grappe de 9 microservices.",
+    stack: ["Actuator / Prometheus", "Sentry", "Logs Structurés"],
+    security: ["Masquage des tokens et OTP dans les logs"],
+    callout: "Dépannage immédiat avec traces locales sans réseau distribué complexe."
+  },
+  "cicd": {
+    cx: 1396, cy: 768, w: 204, h: 86, icon: "cicd", cat: "Déploiement VPS OVH (4–8 Go RAM)",
+    title: "VPS OVH (4–8 Go) & Backups", sub: "Docker Compose • WAL + S3 Ext.",
+    role: "Empreinte idéale pour VPS OVH : ~512 Mo Backend Spring Boot + PG16 + Redis + MinIO + Workers (~2,5–3,5 Go RAM au total) avec sauvegardes WAL + MinIO chiffrées hors-VPS.",
+    stack: ["Docker Compose Simple", "Total ~3 Go RAM", "Backups Hors-VPS"],
+    security: ["Images non-root, réseau interne Docker", "Évolutif vers microservices sans refonte SQL"],
+    callout: "Option A : coût minimal, maintenance simple et zéro nano-service."
+  }
+};
+
+const EDGES = [
+  // Clients -> Cloudflare
+  { id: "c-web-cf", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.2s", d: "M 182 166 L 210 166 L 210 194 L 237 194", label: "HTTPS", lx: 209, ly: 176 },
+  { id: "c-adm-cf", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.4s", d: "M 182 336 L 210 336 L 210 212 L 237 212", label: "", lx: 0, ly: 0 },
+  { id: "c-mob-cf", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.6s", d: "M 182 506 L 214 506 L 214 228 L 237 228", label: "", lx: 0, ly: 0 },
+
+  // Cloudflare -> Traefik
+  { id: "cf-trf", group: "gateway", color: "#818cf8", marker: "m-indigo", dash: false, dur: "1.8s", d: "M 315 254 L 315 374", label: "WAF • Turnstile", lx: 315, ly: 314 },
+
+  // Traefik -> Backend Modulaire Container (1 single entry into Monolith!)
+  { id: "trf-mono", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "1.8s", d: "M 393 420 L 448 420", label: "HTTP", lx: 421, ly: 405 },
+
+  // In-process dispatch inside Monolith (clean internal spine x=436 inside? No, x=640 between left & right columns + left spine x=454)
+  { id: "in-iam", group: "auth", color: "#818cf8", marker: "m-indigo", dash: false, dur: "1.8s", d: "M 448 378 L 459 156", label: "", lx: 0, ly: 0 },
+  { id: "in-media", group: "upload", color: "#f59e0b", marker: "m-amber", dash: false, dur: "1.8s", d: "M 448 378 L 459 256", label: "", lx: 0, ly: 0 },
+  { id: "in-feed", group: "cqrs", color: "#2dd4bf", marker: "m-teal", dash: false, dur: "1.8s", d: "M 448 378 L 459 378", label: "", lx: 0, ly: 0 },
+
+  // Internal spine x=640 connecting to the 5 domain modules
+  { id: "in-pillars", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.2s", d: "M 613 378 L 642 378 L 642 144 L 668 144", label: "In-Process", lx: 642, ly: 262 },
+  { id: "in-auto", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.0s", d: "M 642 222 L 668 222", label: "", lx: 0, ly: 0 },
+  { id: "in-evt", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.0s", d: "M 642 300 L 668 300", label: "", lx: 0, ly: 0 },
+  { id: "in-trv", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.0s", d: "M 642 378 L 668 378", label: "", lx: 0, ly: 0 },
+  { id: "in-ps", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.0s", d: "M 642 378 L 642 456 L 668 456", label: "", lx: 0, ly: 0 },
+
+  // 5 Modules -> Outbox -> Redis Streams -> Module feed (CQRS)
+  { id: "immo-out", group: "events", color: "#a855f7", marker: "m-purple", dash: true, dur: "2.0s", d: "M 852 144 L 898 144 L 898 196 L 937 196", label: "", lx: 0, ly: 0 },
+  { id: "auto-out", group: "events", color: "#a855f7", marker: "m-purple", dash: true, dur: "2.0s", d: "M 852 222 L 898 222 L 898 196 L 937 196", label: "", lx: 0, ly: 0 },
+  { id: "evt-out", group: "events", color: "#a855f7", marker: "m-purple", dash: true, dur: "2.0s", d: "M 852 300 L 898 300 L 898 196 L 937 196", label: "Outbox", lx: 898, ly: 256 },
+  { id: "trv-out", group: "events", color: "#a855f7", marker: "m-purple", dash: true, dur: "2.0s", d: "M 852 378 L 898 378 L 898 196 L 937 196", label: "", lx: 0, ly: 0 },
+  { id: "ps-out", group: "events", color: "#a855f7", marker: "m-purple", dash: true, dur: "2.0s", d: "M 852 456 L 898 456 L 898 196 L 937 196", label: "", lx: 0, ly: 0 },
+
+  { id: "out-redis", group: "events", color: "#a855f7", marker: "m-purple", dash: false, dur: "1.9s", d: "M 1111 196 L 1144 196 L 1144 446 L 1180 446", label: "Streams", lx: 1144, ly: 314 },
+  { id: "redis-feed", group: "cqrs", color: "#2dd4bf", marker: "m-teal", dash: true, dur: "2.3s", d: "M 1180 472 L 1146 472 L 1146 606 L 626 606 L 626 400 L 613 400", label: "Sync CQRS → feed_db", lx: 886, ly: 606 },
+
+  // Direct Upload 3G & CDN WebP/HLS
+  { id: "up-quar", group: "upload", color: "#f59e0b", marker: "m-amber", dash: true, dur: "2.7s", d: "M 182 136 L 204 136 L 204 26 L 1496 26 L 1496 115", label: "Upload Direct Pre-Signed / TUS 3G (Médias & PDF/DOCX)", lx: 830, ly: 26 },
+  { id: "cdn-pub", group: "cqrs", color: "#2dd4bf", marker: "m-teal", dash: true, dur: "2.7s", d: "M 1569 326 L 1588 326 L 1588 48 L 315 48 L 315 166", label: "CDN Cloudflare ← MinIO Public (WebP & HLS)", lx: 950, ly: 48 },
+
+  // Monolith -> PostgreSQL 16 (8 schemas) & Redis OTP/Locks
+  { id: "mono-pg", group: "gateway", color: "#38bdf8", marker: "m-blue", dash: false, dur: "2.4s", d: "M 872 118 L 1146 118 L 1146 178 L 1180 178", label: "SQL ACID (8 Schémas Isolés)", lx: 984, ly: 118 },
+  { id: "iam-redis", group: "cache", color: "#f87171", marker: "m-red", dash: false, dur: "2.2s", d: "M 613 174 L 628 174 L 628 574 L 1154 574 L 1154 458 L 1180 458", label: "OTP Hashé • Locks • Rate-Limit", lx: 892, ly: 574 },
+
+  // Workers -> 3 MinIO buckets & Cron J+15
+  { id: "out-wrk", group: "upload", color: "#f59e0b", marker: "m-amber", dash: false, dur: "1.9s", d: "M 1024 241 L 1024 314", label: "Jobs", lx: 1024, ly: 278 },
+  { id: "wrk-quar", group: "upload", color: "#f59e0b", marker: "m-amber", dash: false, dur: "2.1s", d: "M 1111 346 L 1392 346 L 1392 158 L 1423 158", label: "ClamAV", lx: 1392, ly: 248 },
+  { id: "wrk-pub", group: "cqrs", color: "#2dd4bf", marker: "m-teal", dash: false, dur: "2.0s", d: "M 1111 360 L 1372 360 L 1372 326 L 1423 326", label: "WebP/HLS", lx: 1300, ly: 360 },
+  { id: "wrk-vault", group: "vault", color: "#eab308", marker: "m-gold", dash: false, dur: "2.1s", d: "M 1111 374 L 1392 374 L 1392 494 L 1423 494", label: "KMS/OCR", lx: 1392, ly: 438 },
+  { id: "cron-pg", group: "events", color: "#a855f7", marker: "m-purple", dash: true, dur: "2.4s", d: "M 1111 524 L 1158 524 L 1158 250 L 1180 250", label: "Scan J+15", lx: 1158, ly: 392 },
+
+  // External Gateways & Backups (cleanly outside payment-mod and cron)
+  { id: "ext-wa-flow", group: "ext", color: "#4ade80", marker: "m-green", dash: false, dur: "2.3s", d: "M 459 402 L 438 402 L 438 646 L 180 646 L 180 725", label: "OTP • Alertes • Contacts J+15", lx: 310, ly: 646 },
+  { id: "ext-ai-flow", group: "ext", color: "#4ade80", marker: "m-green", dash: false, dur: "2.3s", d: "M 937 374 L 918 374 L 918 656 L 482 656 L 482 725", label: "Gemini Extraction JSON", lx: 706, ly: 656 },
+  { id: "ext-soc-flow", group: "ext", color: "#4ade80", marker: "m-green", dash: true, dur: "2.4s", d: "M 459 416 L 424 416 L 424 636 L 784 636 L 784 725", label: "Partage OpenGraph & FB/IG/TT", lx: 634, ly: 636 },
+  { id: "obs-flow", group: "vault", color: "#94a3b8", marker: "m-slate", dash: true, dur: "2.6s", d: "M 1024 567 L 1024 650 L 1086 650 L 1086 725", label: "Logs & Audit", lx: 1054, ly: 650 },
+  { id: "bkp-flow", group: "vault", color: "#eab308", marker: "m-gold", dash: true, dur: "2.6s", d: "M 1496 537 L 1496 650 L 1396 650 L 1396 725", label: "Backups WAL + S3 Hors-VPS", lx: 1446, ly: 650 }
+];
+
+const SCENARIOS = [
+  {
+    id: "overview",
+    name: "Vue Globale",
+    steps: [{
+      title: "Option A — Monolithe Modulaire (8 Schémas Isolés) + Workers Séparés",
+      desc: "1 seul Backend API Spring Boot (~512 Mo) regroupe les 8 modules isolés en mémoire + 1 conteneur Workers Médias/IA séparé (~3 Go RAM total sur VPS OVH).",
+      nodes: [], edges: []
+    }]
+  },
+  {
+    id: "feed",
+    name: "1. Fil Unifié (Remplace WhatsApp)",
+    steps: [
+      {
+        title: "Consultation du fil unique multi-pôles via Traefik → Module feed",
+        desc: "L'acheteur ouvre nzountou.cm ou l'App Terrain : Cloudflare et Traefik transmettent à l'unique Backend qui sert immédiatement feed_db.feed_items.",
+        nodes: ["web-public", "mobile-app", "cloudflare", "traefik", "feed-mod", "postgres"],
+        edges: ["c-web-cf", "c-mob-cf", "cf-trf", "trf-mono", "in-feed", "mono-pg"]
+      },
+      {
+        title: "Affichage CDN rapide & Contact direct WhatsApp",
+        desc: "Les images WebP sont servies depuis Cloudflare/MinIO Public et l'acheteur contacte directement le vendeur sur WhatsApp.",
+        nodes: ["feed-mod", "r2-public", "ext-whatsapp", "ext-social"],
+        edges: ["cdn-pub", "ext-wa-flow", "ext-soc-flow"]
+      }
+    ]
+  },
+  {
+    id: "outbox",
+    name: "2. Publication Pôle & Sync CQRS",
+    steps: [
+      {
+        title: "Soumission dans un des 5 pôles métiers (ex. IMMO / AUTO)",
+        desc: "Depuis la Console Admin (aidée de Gemini Flash), le Backend enregistre l'offre dans son schéma SQL typé dédié (immo_db, auto_db, events_db, travel_db ou ps_db).",
+        nodes: ["backoffice", "traefik", "immo-mod", "auto-mod", "ext-gemini", "postgres"],
+        edges: ["c-adm-cf", "cf-trf", "trf-mono", "in-pillars", "in-auto", "ext-ai-flow", "mono-pg"]
+      },
+      {
+        title: "Synchronisation Outbox → Redis Streams → Module feed",
+        desc: "L'événement OfferPublished est relayé par Redis Streams vers feed_db.feed_items et déclenche les alertes WhatsApp ciblées.",
+        nodes: ["immo-mod", "outbox-bus", "redis", "feed-mod", "ext-whatsapp"],
+        edges: ["immo-out", "out-redis", "redis-feed", "ext-wa-flow"]
+      }
+    ]
+  },
+  {
+    id: "auth",
+    name: "3. Auth OTP & 2FA",
+    steps: [
+      {
+        title: "Module iam (OTP BUYER + 2FA TOTP Admins)",
+        desc: "Pas de microservice Keycloak/Auth séparé : Module iam gère l'OTP Redis Lua (Anti-SIM Swap), le hash BCrypt + TOTP 2FA et les sessions iam_db directement.",
+        nodes: ["mobile-app", "backoffice", "traefik", "iam-mod", "postgres", "redis", "ext-whatsapp"],
+        edges: ["c-mob-cf", "c-adm-cf", "cf-trf", "trf-mono", "in-iam", "iam-redis", "mono-pg", "ext-wa-flow"]
+      }
+    ]
+  },
+  {
+    id: "media",
+    name: "4. Médias, PDF/DOCX & Workers",
+    steps: [
+      {
+        title: "Upload Direct Pre-Signed vers MinIO Quarantaine",
+        desc: "Module media délivre une URL signée : photos, vidéos et pièces privées (TF, visas, DOCX) partent directement vers MinIO Quarantaine sans passer par Spring Boot.",
+        nodes: ["backoffice", "traefik", "media-mod", "r2-quarantine"],
+        edges: ["c-adm-cf", "cf-trf", "trf-mono", "in-media", "up-quar"]
+      },
+      {
+        title: "Conteneur Workers Séparé : ClamAV, WebP/HLS, pHash & Coffre",
+        desc: "Seul processus applicatif séparé de l'API : scanne, compresse et promeut vers MinIO Public CDN ou Coffre Privé KMS sans impacter les requêtes web.",
+        nodes: ["outbox-bus", "workers", "r2-quarantine", "r2-public", "r2-vault", "postgres"],
+        edges: ["out-wrk", "wrk-quar", "wrk-pub", "wrk-vault", "mono-pg"]
+      }
+    ]
+  },
+  {
+    id: "freshness",
+    name: "5. Fraîcheur J+15 & Leads",
+    steps: [
+      {
+        title: "Signalement « déjà vendu » & Cron automatique J+15",
+        desc: "contact_leads suit les contacts WhatsApp et remonte les signalements. À J+15, le Cron relance le partenaire sur WhatsApp et expire l'annonce sans réponse.",
+        nodes: ["feed-mod", "freshness-cron", "postgres", "ext-whatsapp"],
+        edges: ["in-feed", "cron-pg", "mono-pg", "ext-wa-flow"]
+      }
+    ]
+  }
+];
+
+let currentScenarioId = "overview";
+let currentStepIdx = 0;
+let activeFlowFilter = "all";
+let overviewAnimating = true;
+let selectedNodeId = "feed-mod";
+let playTimer = null;
+let scale = 1, panX = 0, panY = 0;
+
+function el(tag, attrs = {}, parent = null) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+function initDiagram() {
+  const zonesLayer = document.getElementById("zonesLayer");
+  const edgesLayer = document.getElementById("edgesLayer");
+  const nodesLayer = document.getElementById("nodesLayer");
+
+  ZONES.forEach(z => {
+    const g = el("g", { class: "arch-zone" }, zonesLayer);
+    el("rect", {
+      x: z.x, y: z.y, width: z.w, height: z.h, rx: 14,
+      stroke: z.color, "stroke-width": "1.3", "stroke-dasharray": "6,4"
+    }, g);
+    const pillW = Math.min(z.w - 16, z.label.length * 6.0 + 22);
+    el("rect", {
+      x: z.x + 12, y: z.y - 10, width: pillW, height: 20, rx: 10,
+      fill: "var(--pill-bg)", stroke: z.color, "stroke-width": "1.2"
+    }, g);
+    const t = el("text", {
+      x: z.x + 22, y: z.y + 3.5, fill: z.color,
+      "font-size": "9.0", "font-weight": "900", "letter-spacing": "0.38"
+    }, g);
+    t.textContent = z.label;
+  });
+
+  // Draw unified Spring Boot Monolith container frame inside Zone 3
+  const mg = el("g", { class: "arch-zone" }, zonesLayer);
+  el("rect", {
+    x: MONOLITH_BOX.x, y: MONOLITH_BOX.y, width: MONOLITH_BOX.w, height: MONOLITH_BOX.h, rx: 12,
+    stroke: MONOLITH_BOX.color, "stroke-width": "1.6",
+    style: "fill: rgba(200, 155, 60, 0.05);"
+  }, mg);
+  const mPillW = 346;
+  el("rect", {
+    x: MONOLITH_BOX.x + 12, y: MONOLITH_BOX.y - 9, width: mPillW, height: 18, rx: 9,
+    fill: "var(--pill-bg)", stroke: MONOLITH_BOX.color, "stroke-width": "1.1"
+  }, mg);
+  const mt = el("text", {
+    x: MONOLITH_BOX.x + 22, y: MONOLITH_BOX.y + 3, fill: MONOLITH_BOX.color,
+    "font-size": "8.3", "font-weight": "900", "letter-spacing": "0.35"
+  }, mg);
+  mt.textContent = MONOLITH_BOX.label;
+
+  EDGES.forEach(ed => {
+    const g = el("g", { class: "arch-edge", id: `edge-${ed.id}`, style: `color:${ed.color}` }, edgesLayer);
+    const path = el("path", {
+      d: ed.d, class: "edge-path", fill: "none",
+      stroke: ed.color, "stroke-width": "2.0",
+      "stroke-linejoin": "round", "stroke-linecap": "round",
+      "marker-end": `url(#${ed.marker})`
+    }, g);
+    if (ed.dash) path.setAttribute("stroke-dasharray", "6,4");
+
+    const durSec = parseFloat(ed.dur || "2.4");
+    [0, durSec / 2].forEach(offset => {
+      const pkt = el("circle", { r: "3.8", fill: ed.color, class: "edge-packet" }, g);
+      el("animateMotion", {
+        dur: `${durSec}s`,
+        begin: `${offset.toFixed(2)}s`,
+        repeatCount: "indefinite",
+        path: ed.d
+      }, pkt);
+    });
+
+    if (ed.label) {
+      const bw = Math.max(54, ed.label.length * 5.0 + 14);
+      el("rect", {
+        x: ed.lx - bw / 2, y: ed.ly - 8.5, width: bw, height: 17, rx: 6,
+        class: "edge-lbl-bg", stroke: ed.color
+      }, g);
+      const txt = el("text", {
+        x: ed.lx, y: ed.ly + 3, "text-anchor": "middle",
+        fill: ed.color, class: "edge-lbl-txt"
+      }, g);
+      txt.textContent = ed.label;
+    }
+  });
+
+  for (const [id, n] of Object.entries(NODES)) {
+    const g = el("g", {
+      class: "arch-node", id: `node-${id}`, transform: `translate(${n.cx}, ${n.cy})`
+    }, nodesLayer);
+
+    el("rect", {
+      x: -n.w / 2, y: -n.h / 2, width: n.w, height: n.h, rx: 10,
+      class: "node-box" + (n.deferred ? " deferred" : "")
+    }, g);
+
+    const iconGroup = el("g", { transform: `translate(0, ${n.h < 70 ? -11 : -13})` }, g);
+    iconGroup.innerHTML = iconSvg(n.icon);
+
+    const title = el("text", { x: 0, y: n.h < 70 ? 14 : 18, "text-anchor": "middle", class: "node-title" }, g);
+    title.textContent = n.title;
+
+    const sub = el("text", { x: 0, y: n.h < 70 ? 25 : 30, "text-anchor": "middle", class: "node-sub" }, g);
+    sub.textContent = n.sub;
+
+    g.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectNode(id);
+    });
+  }
+}
+
+function selectNode(id) {
+  selectedNodeId = id;
+  document.querySelectorAll(".arch-node").forEach(el => el.classList.remove("selected-node"));
+  const nodeEl = document.getElementById(`node-${id}`);
+  if (nodeEl) nodeEl.classList.add("selected-node");
+
+  const n = NODES[id];
+  document.getElementById("insCat").textContent = n.cat;
+  document.getElementById("insTitle").textContent = n.title;
+  document.getElementById("insSub").textContent = n.sub;
+
+  const stackHtml = n.stack.map(s => `<span class="tag">${s}</span>`).join("");
+  const secHtml = n.security.map(s => `<li>${s}</li>`).join("");
+  document.getElementById("insBody").innerHTML = `
+    <div class="ins-sec"><h4>Rôle dans Option A</h4><p>${n.role}</p></div>
+    <div class="ins-sec"><h4>Stack &amp; Schéma</h4><div class="tag-row">${stackHtml}</div></div>
+    <div class="ins-sec"><h4>Sécurité &amp; Isolation</h4><ul>${secHtml}</ul></div>
+    <div class="callout"><strong>Décision :</strong> ${n.callout}</div>
+  `;
+}
+
+function renderFlowLegend() {
+  const wrap = document.getElementById("flowLegend");
+  wrap.innerHTML = "";
+  FLOW_GROUPS.forEach(fg => {
+    const btn = document.createElement("button");
+    btn.className = "flow-chip" + (activeFlowFilter === fg.id ? " active" : "");
+    btn.style.color = activeFlowFilter === fg.id ? fg.color : "";
+    btn.innerHTML = `<span class="flow-dot" style="background:${fg.color}"></span><span>${fg.label}</span>`;
+    btn.onclick = () => {
+      if (currentScenarioId !== "overview") {
+        stopPlay();
+        currentScenarioId = "overview";
+        currentStepIdx = 0;
+        renderScenarioButtons();
+      }
+      activeFlowFilter = (activeFlowFilter === fg.id && fg.id !== "all") ? "all" : fg.id;
+      renderFlowLegend();
+      applyStep();
+    };
+    wrap.appendChild(btn);
+  });
+}
+
+function renderScenarioButtons() {
+  const bar = document.getElementById("scenarioBar");
+  bar.innerHTML = "";
+  SCENARIOS.forEach(sc => {
+    const b = document.createElement("button");
+    b.className = "sc-btn" + (sc.id === currentScenarioId ? " active" : "");
+    b.textContent = sc.name;
+    b.onclick = () => {
+      stopPlay();
+      currentScenarioId = sc.id;
+      currentStepIdx = 0;
+      activeFlowFilter = "all";
+      renderScenarioButtons();
+      renderFlowLegend();
+      applyStep();
+    };
+    bar.appendChild(b);
+  });
+}
+
+function applyStep() {
+  const sc = SCENARIOS.find(s => s.id === currentScenarioId);
+  const step = sc.steps[currentStepIdx];
+  const isOverview = sc.id === "overview";
+  const svgEl = document.getElementById("archSvg");
+
+  document.getElementById("wtBadge").textContent = isOverview ? "Vue Globale" : `Étape ${currentStepIdx + 1}/${sc.steps.length}`;
+  document.getElementById("wtTitle").textContent = step.title;
+  document.getElementById("wtDesc").textContent = step.desc;
+
+  document.getElementById("prevStepBtn").disabled = isOverview || currentStepIdx === 0;
+  document.getElementById("nextStepBtn").disabled = isOverview || currentStepIdx === sc.steps.length - 1;
+  document.getElementById("playBtn").disabled = false;
+
+  if (isOverview) {
+    svgEl.classList.toggle("overview-flowing", overviewAnimating);
+    document.getElementById("playBtn").textContent = overviewAnimating ? "⏸ Pause flux" : "▶ Animer flux";
+  } else {
+    svgEl.classList.remove("overview-flowing");
+    document.getElementById("playBtn").textContent = playTimer ? "⏸ Pause" : "▶ Animer";
+  }
+
+  const dotsWrap = document.getElementById("wtDots");
+  dotsWrap.innerHTML = "";
+  if (!isOverview) {
+    sc.steps.forEach((_, idx) => {
+      const d = document.createElement("div");
+      d.className = "wt-dot" + (idx === currentStepIdx ? " current" : idx < currentStepIdx ? " done" : "");
+      d.onclick = () => { stopPlay(); currentStepIdx = idx; applyStep(); };
+      dotsWrap.appendChild(d);
+    });
+  }
+
+  if (isOverview && activeFlowFilter !== "all") {
+    const activeEdgeSet = new Set(EDGES.filter(e => e.group === activeFlowFilter).map(e => e.id));
+    document.querySelectorAll(".arch-edge").forEach(el => {
+      const match = activeEdgeSet.has(el.id.replace("edge-", ""));
+      el.classList.toggle("dimmed", !match);
+      el.classList.toggle("active-edge", match);
+    });
+    document.querySelectorAll(".arch-node").forEach(el => el.classList.remove("dimmed", "active-node"));
+    return;
+  }
+
+  const activeNodes = new Set(step.nodes);
+  const activeEdges = new Set(step.edges);
+  document.querySelectorAll(".arch-node").forEach(el => {
+    const nid = el.id.replace("node-", "");
+    el.classList.toggle("dimmed", !isOverview && !activeNodes.has(nid));
+    el.classList.toggle("active-node", !isOverview && activeNodes.has(nid));
+  });
+  document.querySelectorAll(".arch-edge").forEach(el => {
+    const eid = el.id.replace("edge-", "");
+    el.classList.toggle("dimmed", !isOverview && !activeEdges.has(eid));
+    el.classList.toggle("active-edge", !isOverview && activeEdges.has(eid));
+  });
+
+  if (!isOverview && step.nodes.length > 0) selectNode(step.nodes[step.nodes.length - 1]);
+}
+
+function stopPlay() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+function togglePlay() {
+  if (currentScenarioId === "overview") {
+    overviewAnimating = !overviewAnimating;
+    applyStep();
+    return;
+  }
+  const sc = SCENARIOS.find(s => s.id === currentScenarioId);
+  if (playTimer) { stopPlay(); applyStep(); return; }
+  playTimer = setInterval(() => {
+    currentStepIdx = (currentStepIdx + 1) % sc.steps.length;
+    applyStep();
+  }, 3400);
+  applyStep();
+}
+
+function updateTransform() {
+  document.getElementById("viewport").setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
+  document.getElementById("zoomResetBtn").textContent = `${Math.round(scale * 100)}%`;
+}
+
+function initInteractions() {
+  document.getElementById("prevStepBtn").onclick = () => { stopPlay(); if (currentStepIdx > 0) { currentStepIdx--; applyStep(); } };
+  document.getElementById("nextStepBtn").onclick = () => {
+    const sc = SCENARIOS.find(s => s.id === currentScenarioId);
+    stopPlay();
+    if (currentStepIdx < sc.steps.length - 1) { currentStepIdx++; applyStep(); }
+  };
+  document.getElementById("playBtn").onclick = togglePlay;
+  document.getElementById("themeBtn").onclick = () => {
+    const html = document.documentElement;
+    html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  };
+  document.getElementById("zoomInBtn").onclick = () => { scale = Math.min(2.2, scale * 1.15); updateTransform(); };
+  document.getElementById("zoomOutBtn").onclick = () => { scale = Math.max(0.55, scale / 1.15); updateTransform(); };
+  document.getElementById("zoomResetBtn").onclick = () => { panX = 0; panY = 0; scale = 1; updateTransform(); };
+
+  const wrap = document.getElementById("canvasWrap");
+  let dragging = false, sx = 0, sy = 0;
+  wrap.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".arch-node") || e.target.closest(".zoom-bar")) return;
+    dragging = true; sx = e.clientX - panX; sy = e.clientY - panY;
+    wrap.classList.add("dragging");
+  });
+  window.addEventListener("mousemove", (e) => { if (dragging) { panX = e.clientX - sx; panY = e.clientY - sy; updateTransform(); } });
+  window.addEventListener("mouseup", () => { dragging = false; wrap.classList.remove("dragging"); });
+  wrap.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    scale = Math.min(2.2, Math.max(0.55, scale * (e.deltaY < 0 ? 1.08 : 0.92)));
+    updateTransform();
+  }, { passive: false });
+}
+
+initDiagram();
+initInteractions();
+renderScenarioButtons();
+renderFlowLegend();
+applyStep();
+selectNode("feed-mod");
+</script>
+</body>
+</html>
