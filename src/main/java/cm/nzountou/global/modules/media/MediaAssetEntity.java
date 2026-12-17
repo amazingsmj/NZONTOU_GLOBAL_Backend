@@ -9,6 +9,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -51,6 +53,7 @@ public class MediaAssetEntity {
     @Column(name = "sort_order", nullable = false)
     private short sortOrder = 0;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "perceptual_hash", length = 64, columnDefinition = "CHAR(64)")
     private String perceptualHash;
 

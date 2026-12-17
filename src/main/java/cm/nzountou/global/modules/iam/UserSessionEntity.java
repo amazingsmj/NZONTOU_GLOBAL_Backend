@@ -9,6 +9,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,6 +29,7 @@ public class UserSessionEntity {
     @Column(name = "family_id", nullable = false)
     private UUID familyId;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "refresh_token_hash", nullable = false, unique = true, length = 64, columnDefinition = "CHAR(64)")
     private String refreshTokenHash;
 
