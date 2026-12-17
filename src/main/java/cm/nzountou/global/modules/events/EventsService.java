@@ -80,7 +80,7 @@ public class EventsService implements OfferOwnershipProvider {
             }
             return cb.and(list.toArray(Predicate[]::new));
         };
-        return offerRepository.findAll(spec, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "updatedAt")))
+        return offerRepository.findAll(spec, PageRequest.of(Math.min(Math.max(page, 0), 1000), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "updatedAt")))
                 .stream()
                 .map(EventsDtos.EventOfferResponse::from)
                 .toList();

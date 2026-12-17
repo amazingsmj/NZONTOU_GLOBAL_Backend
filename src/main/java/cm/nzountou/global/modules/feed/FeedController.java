@@ -1,6 +1,7 @@
 package cm.nzountou.global.modules.feed;
 
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -46,8 +47,8 @@ public class FeedController {
     }
 
     @PostMapping("/api/v1/feed/{refCode}/wa-click")
-    public Map<String, Object> recordWaClick(@PathVariable String refCode) {
-        int clicks = feedService.recordWaClick(refCode);
+    public Map<String, Object> recordWaClick(@PathVariable String refCode, HttpServletRequest httpRequest) {
+        int clicks = feedService.recordWaClick(refCode, httpRequest.getRemoteAddr());
         return Map.of("refCode", refCode, "waClicks", clicks);
     }
 
@@ -55,9 +56,10 @@ public class FeedController {
     public FeedDtos.ReportUnavailableResponse reportUnavailable(
             @PathVariable String refCode,
             @Valid @RequestBody(required = false) FeedDtos.ReportUnavailableRequest req,
-            @AuthenticationPrincipal AuthenticatedUser principal
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest
     ) {
-        return feedService.reportUnavailable(refCode, req, principal);
+        return feedService.reportUnavailable(refCode, req, principal, httpRequest.getRemoteAddr());
     }
 
     @GetMapping("/r/{refCode}")

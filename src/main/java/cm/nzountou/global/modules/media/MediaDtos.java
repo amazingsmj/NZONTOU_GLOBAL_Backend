@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -23,6 +24,7 @@ public final class MediaDtos {
             @NotBlank @Size(max = 100) String contentType,
             boolean isCover,
             @Min(0) @Max(500) short sortOrder,
+            @Pattern(regexp = "^[0-9a-fA-F]{64}$", message = "perceptualHash doit contenir 64 caractères hexadécimaux")
             @Size(min = 64, max = 64) String perceptualHash
     ) {}
 
@@ -36,7 +38,19 @@ public final class MediaDtos {
 
     public record ScanUpdateRequest(
             @NotNull ScanStatus scanStatus,
-            String thumbKey
+            @Pattern(regexp = "^(?=.{1,512}$)(?!.*\\.\\.)[a-zA-Z0-9][a-zA-Z0-9/._-]*$",
+                    message = "thumbKey doit être un chemin relatif sûr")
+            @Size(max = 512) String thumbKey
+    ) {}
+
+    public record WorkerScanCallbackRequest(
+            @NotNull UUID assetId,
+            @NotNull ScanStatus scanStatus,
+            @Pattern(regexp = "^(?=.{1,512}$)(?!.*\\.\\.)[a-zA-Z0-9][a-zA-Z0-9/._-]*$",
+                    message = "thumbKey doit être un chemin relatif sûr")
+            @Size(max = 512) String thumbKey,
+            @Pattern(regexp = "^[0-9a-fA-F]{64}$", message = "perceptualHash doit contenir 64 caractères hexadécimaux")
+            @Size(min = 64, max = 64) String perceptualHash
     ) {}
 
     public record MediaAssetResponse(

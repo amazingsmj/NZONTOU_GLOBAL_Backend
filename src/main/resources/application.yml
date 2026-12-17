@@ -1,6 +1,6 @@
 server:
   port: ${SERVER_PORT:8080}
-  forward-headers-strategy: framework
+  forward-headers-strategy: native
   tomcat:
     remoteip:
       internal-proxies: 127\.0\.0\.1|::1|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+
@@ -45,6 +45,12 @@ management:
       show-details: when_authorized
       roles: ADMIN,SUPER_ADMIN
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 nzountou:
   minio:
     endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
@@ -56,9 +62,23 @@ nzountou:
   security:
     jwt-secret: ${JWT_SECRET}
     otp-hmac-secret: ${OTP_HMAC_SECRET}
+    totp-encryption-secret: ${TOTP_ENCRYPTION_SECRET}
+    worker-hmac-secret: ${WORKER_HMAC_SECRET}
     allowed-origins:
       - https://nzountou.cm
       - https://admin.nzountou.cm
+  whatsapp:
+    enabled: ${WHATSAPP_ENABLED:false}
+    api-url: ${WHATSAPP_API_URL:https://graph.facebook.com/v21.0}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+    access-token: ${WHATSAPP_API_TOKEN:}
+    otp-template-name: ${WHATSAPP_OTP_TEMPLATE_NAME:nzountou_otp_auth}
+    otp-template-lang: ${WHATSAPP_OTP_TEMPLATE_LANG:fr}
+  outbox:
+    poll-ms: ${OUTBOX_POLL_MS:5000}
+    stream-p0: ${OUTBOX_STREAM_P0:nzountou:stream:p0}
+    stream-p1: ${OUTBOX_STREAM_P1:nzountou:stream:p1}
+    stream-p2: ${OUTBOX_STREAM_P2:nzountou:stream:p2}
   pillars:
     - code: IMMO
       label: IMMO
@@ -96,6 +116,11 @@ spring:
   data:
     redis:
       password: ${REDIS_PASSWORD:nzountou_dev_redis}
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
 nzountou:
   minio:
     access-key: ${MINIO_ROOT_USER:nzountou_minio_admin}
@@ -103,6 +128,8 @@ nzountou:
   security:
     jwt-secret: ${JWT_SECRET:dev-only-change-in-prod-at-least-32-chars}
     otp-hmac-secret: ${OTP_HMAC_SECRET:dev-only-change-otp-hmac-32-chars}
+    totp-encryption-secret: ${TOTP_ENCRYPTION_SECRET:dev-only-change-totp-aes-32-chars}
+    worker-hmac-secret: ${WORKER_HMAC_SECRET:dev-only-change-worker-hmac-32-char}
     allowed-origins:
       - http://localhost:3000
       - http://localhost:5173

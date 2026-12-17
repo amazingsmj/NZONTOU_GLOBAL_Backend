@@ -16,8 +16,8 @@ public class OtpStoreConfig {
         if (redis != null) {
             return new RedisOtpStore(redis);
         }
-        if (env.acceptsProfiles(Profiles.of("prod-ovh & !test"))) {
-            throw new IllegalStateException("StringRedisTemplate requis en production (prod-ovh) pour OtpStore");
+        if (!env.acceptsProfiles(Profiles.of("dev | test"))) {
+            throw new IllegalStateException("StringRedisTemplate requis hors profil dev/test pour OtpStore");
         }
         return new InMemoryOtpStore();
     }
@@ -28,8 +28,8 @@ public class OtpStoreConfig {
         if (redis != null) {
             return new RedisLoginSecurityGuard(redis);
         }
-        if (env.acceptsProfiles(Profiles.of("prod-ovh & !test"))) {
-            throw new IllegalStateException("StringRedisTemplate requis en production (prod-ovh) pour LoginSecurityGuard");
+        if (!env.acceptsProfiles(Profiles.of("dev | test"))) {
+            throw new IllegalStateException("StringRedisTemplate requis hors profil dev/test pour LoginSecurityGuard");
         }
         return new InMemoryLoginSecurityGuard();
     }

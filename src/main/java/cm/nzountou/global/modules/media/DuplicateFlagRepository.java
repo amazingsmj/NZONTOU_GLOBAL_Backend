@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface DuplicateFlagRepository extends JpaRepository<DuplicateFlagEntity, UUID> {
     List<DuplicateFlagEntity> findByResolvedAtIsNull();
+    boolean existsByDomainAndSourceEntityIdAndSuspectEntityId(ServiceDomain domain, UUID sourceEntityId, UUID suspectEntityId);
 }

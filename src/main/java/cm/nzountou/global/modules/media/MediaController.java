@@ -37,6 +37,16 @@ public class MediaController {
         return mediaService.presignUpload(principal, req);
     }
 
+    @PostMapping("/assets/{assetId}/uploaded")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public MediaDtos.MediaAssetResponse notifyUploaded(
+            @PathVariable UUID assetId,
+            @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return mediaService.notifyUploaded(assetId, principal);
+    }
+
     @GetMapping("/assets/{domain}/{entityId}")
     public List<MediaDtos.MediaAssetResponse> listAssets(
             @PathVariable ServiceDomain domain,

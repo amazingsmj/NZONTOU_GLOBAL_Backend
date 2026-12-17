@@ -65,7 +65,8 @@ public class AuthService {
         UserEntity existing = userRepository.findByPhoneE164(req.phoneE164()).orElse(null);
         if (existing != null && (!existing.isActive() || existing.getRole() != UserRole.BUYER)) {
             // Anti-énumération : réponse 202 identique sans émettre d'OTP
-            log.warn("OTP request silently suppressed for non-BUYER or disabled account phone={}", req.phoneE164());
+            String masked = req.phoneE164().length() > 4 ? "***" + req.phoneE164().substring(req.phoneE164().length() - 4) : "***";
+            log.warn("OTP request silently suppressed for non-BUYER or disabled account phone={}", masked);
             return new AuthDtos.OtpDispatchResponse("OTP_SENT", 300);
         }
 
@@ -197,12 +198,9 @@ public class AuthService {
     @Transactional
     public void logout(AuthDtos.LogoutRequest req) {
         String hash = CryptoUtils.sha256Hex(req.refreshToken());
-        sessionRepository.findByRefreshTokenHash(hash).ifPresent(session -> {
-            if (session.getRevokedAt() == null) {
-                session.setRevokedAt(Instant.now());
-                sessionRepository.save(session);
-            }
-        });
+        sessionRepository.findByRefreshTokenHash(hash).ifPresent(session ->
+                sessionRepository.revokeAllActiveByFamilyId(session.getFamilyId(), Instant.now())
+        );
     }
 
     @Transactional(readOnly = true)

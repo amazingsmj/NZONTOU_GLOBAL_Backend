@@ -26,12 +26,22 @@ public class NzountouProperties {
     @NotEmpty
     private List<PillarMeta> pillars = new ArrayList<>();
 
+    @Valid
+    private Whatsapp whatsapp = new Whatsapp();
+
+    @Valid
+    private Outbox outbox = new Outbox();
+
     public Minio getMinio() { return minio; }
     public void setMinio(Minio minio) { this.minio = minio; }
     public Security getSecurity() { return security; }
     public void setSecurity(Security security) { this.security = security; }
     public List<PillarMeta> getPillars() { return pillars; }
     public void setPillars(List<PillarMeta> pillars) { this.pillars = pillars; }
+    public Whatsapp getWhatsapp() { return whatsapp; }
+    public void setWhatsapp(Whatsapp whatsapp) { this.whatsapp = whatsapp; }
+    public Outbox getOutbox() { return outbox; }
+    public void setOutbox(Outbox outbox) { this.outbox = outbox; }
 
     public static class Minio {
         @NotBlank private String endpoint;
@@ -69,6 +79,14 @@ public class NzountouProperties {
         @Size(min = 32, message = "OTP_HMAC_SECRET doit faire au moins 32 caractères")
         private String otpHmacSecret;
 
+        @NotBlank
+        @Size(min = 32, message = "TOTP_ENCRYPTION_SECRET doit faire au moins 32 caractères")
+        private String totpEncryptionSecret;
+
+        @NotBlank
+        @Size(min = 32, message = "WORKER_HMAC_SECRET doit faire au moins 32 caractères")
+        private String workerHmacSecret;
+
         @NotEmpty
         private List<String> allowedOrigins = new ArrayList<>();
 
@@ -76,12 +94,16 @@ public class NzountouProperties {
         public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
         public String getOtpHmacSecret() { return otpHmacSecret; }
         public void setOtpHmacSecret(String otpHmacSecret) { this.otpHmacSecret = otpHmacSecret; }
+        public String getTotpEncryptionSecret() { return totpEncryptionSecret; }
+        public void setTotpEncryptionSecret(String totpEncryptionSecret) { this.totpEncryptionSecret = totpEncryptionSecret; }
+        public String getWorkerHmacSecret() { return workerHmacSecret; }
+        public void setWorkerHmacSecret(String workerHmacSecret) { this.workerHmacSecret = workerHmacSecret; }
         public List<String> getAllowedOrigins() { return allowedOrigins; }
         public void setAllowedOrigins(List<String> allowedOrigins) { this.allowedOrigins = allowedOrigins; }
 
         @Override
         public String toString() {
-            return "Security{jwtSecret='***', otpHmacSecret='***', allowedOrigins=" + allowedOrigins + "}";
+            return "Security{jwtSecret='***', otpHmacSecret='***', totpEncryptionSecret='***', workerHmacSecret='***', allowedOrigins=" + allowedOrigins + "}";
         }
     }
 
@@ -102,5 +124,48 @@ public class NzountouProperties {
         public void setTagline(String tagline) { this.tagline = tagline; }
         public String getFacebookUrl() { return facebookUrl; }
         public void setFacebookUrl(String facebookUrl) { this.facebookUrl = facebookUrl; }
+    }
+
+    public static class Whatsapp {
+        private boolean enabled = false;
+        @NotBlank private String apiUrl = "https://graph.facebook.com/v21.0";
+        private String phoneNumberId = "";
+        private String accessToken = "";
+        @NotBlank private String otpTemplateName = "nzountou_otp_auth";
+        @NotBlank private String otpTemplateLang = "fr";
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getApiUrl() { return apiUrl; }
+        public void setApiUrl(String apiUrl) { this.apiUrl = apiUrl; }
+        public String getPhoneNumberId() { return phoneNumberId; }
+        public void setPhoneNumberId(String phoneNumberId) { this.phoneNumberId = phoneNumberId; }
+        public String getAccessToken() { return accessToken; }
+        public void setAccessToken(String accessToken) { this.accessToken = accessToken; }
+        public String getOtpTemplateName() { return otpTemplateName; }
+        public void setOtpTemplateName(String otpTemplateName) { this.otpTemplateName = otpTemplateName; }
+        public String getOtpTemplateLang() { return otpTemplateLang; }
+        public void setOtpTemplateLang(String otpTemplateLang) { this.otpTemplateLang = otpTemplateLang; }
+
+        @Override
+        public String toString() {
+            return "Whatsapp{enabled=" + enabled + ", apiUrl='" + apiUrl + "', phoneNumberId='" + phoneNumberId + "', accessToken='***'}";
+        }
+    }
+
+    public static class Outbox {
+        private long pollMs = 5000L;
+        @NotBlank private String streamP0 = "nzountou:stream:p0";
+        @NotBlank private String streamP1 = "nzountou:stream:p1";
+        @NotBlank private String streamP2 = "nzountou:stream:p2";
+
+        public long getPollMs() { return pollMs; }
+        public void setPollMs(long pollMs) { this.pollMs = pollMs; }
+        public String getStreamP0() { return streamP0; }
+        public void setStreamP0(String streamP0) { this.streamP0 = streamP0; }
+        public String getStreamP1() { return streamP1; }
+        public void setStreamP1(String streamP1) { this.streamP1 = streamP1; }
+        public String getStreamP2() { return streamP2; }
+        public void setStreamP2(String streamP2) { this.streamP2 = streamP2; }
     }
 }

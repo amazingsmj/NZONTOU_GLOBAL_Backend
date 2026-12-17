@@ -80,7 +80,7 @@ public class PsController {
     @PostMapping("/{refCode}/quote")
     public PsDtos.QuoteResponse calculateQuote(
             @PathVariable String refCode,
-            @RequestBody(required = false) PsDtos.CalculateQuoteRequest req
+            @Valid @RequestBody(required = false) PsDtos.CalculateQuoteRequest req
     ) {
         return psService.calculateQuote(refCode, req);
     }

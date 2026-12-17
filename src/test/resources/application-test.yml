@@ -25,6 +25,8 @@ nzountou:
   security:
     jwt-secret: test-only-jwt-secret-at-least-32-characters
     otp-hmac-secret: test-only-otp-hmac-secret-at-least-32-chars
+    totp-encryption-secret: test-only-totp-aes-secret-at-least-32-ch
+    worker-hmac-secret: test-only-worker-hmac-secret-at-least-32-ch
     allowed-origins:
       - https://nzountou.cm
       - https://admin.nzountou.cm

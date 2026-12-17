@@ -91,7 +91,7 @@ public class AutoService implements OfferOwnershipProvider, ExpirableOfferServic
             return cb.and(list.toArray(Predicate[]::new));
         };
 
-        return repository.findAll(spec, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "updatedAt")))
+        return repository.findAll(spec, PageRequest.of(Math.min(Math.max(page, 0), 1000), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "updatedAt")))
                 .stream()
                 .map(e -> AutoDtos.VehicleResponse.from(e, false))
                 .toList();

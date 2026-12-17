@@ -1,5 +1,6 @@
 package cm.nzountou.global.modules.feed;
 
+import cm.nzountou.global.modules.outbox.MediaCoverUpdatedEvent;
 import cm.nzountou.global.modules.outbox.OfferFeedProjectionEvent;
 import cm.nzountou.global.modules.outbox.OutboxDispatchedEvent;
 import org.springframework.context.event.EventListener;
@@ -39,15 +40,26 @@ public class FeedProjectionService {
         item.setRefCode(p.refCode());
         item.setSlug(p.slug());
         item.setOwnerUserId(p.ownerUserId());
-        item.setTitle(p.title());
+        item.setTitle(truncate(p.title(), 180));
         item.setSummary(truncateSummary(p.summary()));
         item.setPriceFcfa(p.priceFcfa());
-        item.setCity(p.city());
-        item.setNeighborhood(p.neighborhood());
-        item.setCoverUrl(p.coverUrl());
+        item.setCity(truncate(p.city(), 60));
+        item.setNeighborhood(truncate(p.neighborhood(), 80));
+        if (p.coverUrl() != null) {
+            item.setCoverUrl(p.coverUrl());
+        }
         item.setStatus(mapStatus(st));
         item.setExpiresAt(p.expiresAt());
         feedItemRepository.save(item);
+    }
+
+    @EventListener
+    @Transactional
+    public void onMediaCoverUpdated(MediaCoverUpdatedEvent event) {
+        feedItemRepository.findById(event.entityId()).ifPresent(item -> {
+            item.setCoverUrl(event.coverUrl());
+            feedItemRepository.save(item);
+        });
     }
 
     private ItemStatus mapStatus(String raw) {
@@ -57,6 +69,14 @@ public class FeedProjectionService {
             case "EXPIRED" -> ItemStatus.EXPIRED;
             default -> ItemStatus.SOLD;
         };
+    }
+
+    private String truncate(String value, int maxLen) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
     }
 
     private String truncateSummary(String summary) {

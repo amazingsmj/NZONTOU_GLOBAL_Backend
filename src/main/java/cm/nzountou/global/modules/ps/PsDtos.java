@@ -1,6 +1,7 @@
 package cm.nzountou.global.modules.ps;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -17,24 +18,24 @@ public final class PsDtos {
 
     public record CreateOptionInput(
             @NotBlank @Size(max = 120) String label,
-            @PositiveOrZero long extraPriceFcfa,
+            @PositiveOrZero @Max(100_000_000_000L) long extraPriceFcfa,
             boolean mandatory
     ) {}
 
     public record CreateServicePackageRequest(
             @NotNull ServiceCategory category,
             @NotBlank @Size(max = 180) String title,
-            @NotBlank String description,
-            @NotBlank String deliverables,
-            @PositiveOrZero Long basePriceFcfa,
+            @NotBlank @Size(max = 5000) String description,
+            @NotBlank @Size(max = 5000) String deliverables,
+            @PositiveOrZero @Max(100_000_000_000L) Long basePriceFcfa,
             @Positive Short deliveryDays,
             @Size(max = 60) String city,
-            @Valid List<CreateOptionInput> options
+            @Size(max = 30) @Valid List<CreateOptionInput> options
     ) {}
 
     public record UpdatePsStatusRequest(@NotNull PsOfferStatus status) {}
 
-    public record CalculateQuoteRequest(List<UUID> optionIds) {}
+    public record CalculateQuoteRequest(@Size(max = 50) List<UUID> optionIds) {}
 
     public record ServiceOptionResponse(
             UUID id,

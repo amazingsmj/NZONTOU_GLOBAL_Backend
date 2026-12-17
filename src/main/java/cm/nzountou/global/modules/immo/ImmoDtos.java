@@ -1,5 +1,6 @@
 package cm.nzountou.global.modules.immo;
 
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -19,13 +20,13 @@ public final class ImmoDtos {
     public record CreatePropertyRequest(
             @NotNull ImmoCategory category,
             @NotBlank @Size(max = 180) String title,
-            @NotBlank String description,
+            @NotBlank @Size(max = 5000) String description,
             @Size(max = 60) String city,
             @NotBlank @Size(max = 80) String neighborhood,
             @Positive Long priceFcfa,
             @Positive Integer pricePerSqmFcfa,
             @Min(0) Long commissionFcfa,
-            @Positive BigDecimal areaSqm,
+            @Positive @Digits(integer = 10, fraction = 2) BigDecimal areaSqm,
             boolean subdividable,
             @Positive Long monthlyRentFcfa,
             @NotNull LandTitleStatus titleStatus,

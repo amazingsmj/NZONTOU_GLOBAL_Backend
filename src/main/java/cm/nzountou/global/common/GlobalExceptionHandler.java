@@ -2,6 +2,7 @@ package cm.nzountou.global.common;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -65,6 +66,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiError.of(403, "FORBIDDEN", "Accès refusé"));
+    }
+
+    @ExceptionHandler(ArithmeticException.class)
+    public ResponseEntity<ApiError> handleArithmetic(ArithmeticException ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of(400, "NUMERIC_OVERFLOW", "Montant ou calcul hors limites autorisées"));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiError.of(409, "DATA_CONFLICT", "Conflit d'intégrité ou valeur dupliquée"));
     }
 
     @ExceptionHandler(Exception.class)

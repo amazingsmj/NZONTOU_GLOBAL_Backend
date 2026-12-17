@@ -2,6 +2,7 @@ package cm.nzountou.global.modules.travel;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
@@ -15,11 +16,11 @@ public final class TravelDtos {
     public record CreateTravelOfferRequest(
             @NotNull ProgramType programType,
             @NotBlank @Size(max = 180) String title,
-            @NotBlank String description,
+            @NotBlank @Size(max = 5000) String description,
             @NotBlank @Size(max = 80) String destinationCountry,
             @Size(max = 60) String departureCity,
             @Size(max = 120) String eligibilityLevel,
-            String requiredDocs,
+            @Size(max = 5000) String requiredDocs,
             @PositiveOrZero Long priceFcfa,
             boolean installmentAllowed
     ) {}
@@ -28,7 +29,8 @@ public final class TravelDtos {
 
     public record CreateTravelFileRequest(
             @NotBlank @Size(max = 120) String applicantName,
-            @NotBlank @Size(max = 20) String applicantPhone
+            @NotBlank @Pattern(regexp = "^\\+[1-9][0-9]{6,14}$", message = "Format E.164 requis (ex. +237690000000)")
+            @Size(max = 20) String applicantPhone
     ) {}
 
     public record UpdateTravelFileStageRequest(@NotNull FileStage stage) {}

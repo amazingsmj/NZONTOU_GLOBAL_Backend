@@ -23,7 +23,7 @@ public class TotpService {
     private final String encryptionSecret;
 
     public TotpService(NzountouProperties properties) {
-        this.encryptionSecret = properties.getSecurity().getOtpHmacSecret();
+        this.encryptionSecret = properties.getSecurity().getTotpEncryptionSecret();
     }
 
     public String generateBase32Secret() {

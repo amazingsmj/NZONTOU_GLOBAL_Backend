@@ -1,0 +1,14 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.iml
+*.log
+*.pem
+*.key
+*.p12
+*.jks
+.DS_Store

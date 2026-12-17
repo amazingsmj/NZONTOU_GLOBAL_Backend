@@ -1,5 +1,6 @@
 package cm.nzountou.global.modules.auto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -17,11 +18,11 @@ public final class AutoDtos {
     public record CreateVehicleRequest(
             @NotNull AutoCategory category,
             @NotBlank @Size(max = 180) String title,
-            @NotBlank String description,
+            @NotBlank @Size(max = 5000) String description,
             @NotBlank @Size(max = 60) String brand,
             @NotBlank @Size(max = 60) String model,
-            Short modelYear,
-            Short horsepowerCv,
+            @Min(1950) @Max(2035) Short modelYear,
+            @Min(1) @Max(2000) Short horsepowerCv,
             TransmissionType transmission,
             SteeringSide steering,
             boolean engineUnopened,

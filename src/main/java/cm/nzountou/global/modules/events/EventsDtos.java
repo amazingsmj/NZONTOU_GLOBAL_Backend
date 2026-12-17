@@ -19,7 +19,7 @@ public final class EventsDtos {
     public record CreateEventOfferRequest(
             @NotNull EventCategory category,
             @NotBlank @Size(max = 180) String title,
-            @NotBlank String description,
+            @NotBlank @Size(max = 5000) String description,
             @Size(max = 60) String city,
             @Size(max = 140) String venue,
             Instant eventDate,

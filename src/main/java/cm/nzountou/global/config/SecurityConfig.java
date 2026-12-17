@@ -44,7 +44,7 @@ public class SecurityConfig {
     public SecurityConfig(
             NzountouProperties properties,
             JwtAuthenticationFilter jwtAuthenticationFilter,
-            @Value("${springdoc.swagger-ui.enabled:true}") boolean swaggerEnabled
+            @Value("${springdoc.swagger-ui.enabled:false}") boolean swaggerEnabled
     ) {
         this.properties = properties;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
@@ -108,7 +108,8 @@ public class SecurityConfig {
                 auth.requestMatchers(HttpMethod.POST,
                         "/api/v1/auth/otp/**", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
                         "/api/v1/feed/*/wa-click", "/api/v1/feed/*/report-unavailable",
-                        "/api/v1/events/*/registrations", "/api/v1/travel/*/files", "/api/v1/ps/*/quote"
+                        "/api/v1/events/*/registrations", "/api/v1/travel/*/files", "/api/v1/ps/*/quote",
+                        "/api/v1/webhooks/workers/media-scan"
                 ).permitAll();
                 if (swaggerEnabled) {
                     auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();

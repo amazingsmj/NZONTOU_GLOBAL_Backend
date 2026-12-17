@@ -6,7 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
+import java.util.UUID;
 
 @Service
 public class OutboxPublisher {
@@ -34,14 +34,42 @@ public class OutboxPublisher {
         outbox.setPayloadJson(toJson(projection));
         outbox.setStatus(OutboxStatus.PENDING);
         OutboxEventEntity saved = repository.save(outbox);
-
-        eventPublisher.publishEvent(new OutboxDispatchedEvent(saved.getId(), projection));
-        saved.setStatus(OutboxStatus.PUBLISHED);
-        saved.setPublishedAt(Instant.now());
-        repository.save(saved);
+        eventPublisher.publishEvent(new OutboxPersistedEvent(saved.getId()));
     }
 
-    private String toJson(OfferFeedProjectionEvent payload) {
+    @Transactional
+    public void publishMediaCoverUpdate(UUID entityId, String coverUrl) {
+        OutboxEventEntity outbox = new OutboxEventEntity();
+        outbox.setAggregateDomain("MEDIA");
+        outbox.setAggregateId(entityId);
+        outbox.setEventType("MediaCoverUpdated");
+        outbox.setPayloadJson(toJson(new MediaCoverUpdatedEvent(entityId, coverUrl)));
+        outbox.setStatus(OutboxStatus.PENDING);
+        OutboxEventEntity saved = repository.save(outbox);
+        eventPublisher.publishEvent(new OutboxPersistedEvent(saved.getId()));
+    }
+
+    @Transactional
+    public void publishMediaScanRequest(
+            UUID assetId,
+            String domain,
+            UUID entityId,
+            String kind,
+            String visibility,
+            String storageKey,
+            boolean cover
+    ) {
+        OutboxEventEntity outbox = new OutboxEventEntity();
+        outbox.setAggregateDomain("MEDIA");
+        outbox.setAggregateId(assetId);
+        outbox.setEventType("MediaScanRequested");
+        outbox.setPayloadJson(toJson(new MediaScanRequestedPayload(assetId, domain, entityId, kind, visibility, storageKey, cover)));
+        outbox.setStatus(OutboxStatus.PENDING);
+        OutboxEventEntity saved = repository.save(outbox);
+        eventPublisher.publishEvent(new OutboxPersistedEvent(saved.getId()));
+    }
+
+    private String toJson(Object payload) {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {

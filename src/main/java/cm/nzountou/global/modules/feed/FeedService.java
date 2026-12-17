@@ -2,6 +2,7 @@ package cm.nzountou.global.modules.feed;
 
 import cm.nzountou.global.common.DomainException;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
+import cm.nzountou.global.modules.iam.LoginSecurityGuard;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -23,10 +24,16 @@ public class FeedService {
 
     private final FeedItemRepository feedItemRepository;
     private final ContactLeadRepository leadRepository;
+    private final LoginSecurityGuard loginSecurityGuard;
 
-    public FeedService(FeedItemRepository feedItemRepository, ContactLeadRepository leadRepository) {
+    public FeedService(
+            FeedItemRepository feedItemRepository,
+            ContactLeadRepository leadRepository,
+            LoginSecurityGuard loginSecurityGuard
+    ) {
         this.feedItemRepository = feedItemRepository;
         this.leadRepository = leadRepository;
+        this.loginSecurityGuard = loginSecurityGuard;
     }
 
     @Transactional(readOnly = true)
@@ -41,7 +48,10 @@ public class FeedService {
             int size
     ) {
         int clampedSize = Math.min(Math.max(size, 1), 50);
-        int clampedPage = Math.max(page, 0);
+        int clampedPage = Math.min(Math.max(page, 0), 1000);
+        String boundedCity = boundFilter(city, 60);
+        String boundedNeighborhood = boundFilter(neighborhood, 80);
+        String boundedQuery = boundFilter(q, 100);
 
         Specification<FeedItemEntity> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -50,18 +60,18 @@ public class FeedService {
             if (pillar != null) {
                 predicates.add(cb.equal(root.get("pillar"), pillar));
             }
-            if (city != null && !city.isBlank()) {
-                predicates.add(cb.equal(cb.lower(root.get("city")), city.trim().toLowerCase(Locale.ROOT)));
+            if (boundedCity != null) {
+                predicates.add(cb.equal(cb.lower(root.get("city")), boundedCity.toLowerCase(Locale.ROOT)));
             }
-            if (neighborhood != null && !neighborhood.isBlank()) {
+            if (boundedNeighborhood != null) {
                 predicates.add(cb.like(cb.lower(root.get("neighborhood")),
-                        "%" + escapeLike(neighborhood.trim().toLowerCase(Locale.ROOT)) + "%", '\\'));
+                        "%" + escapeLike(boundedNeighborhood.toLowerCase(Locale.ROOT)) + "%", '\\'));
             }
             if (maxPrice != null) {
                 predicates.add(cb.lessThanOrEqualTo(root.get("priceFcfa"), maxPrice));
             }
-            if (q != null && !q.isBlank()) {
-                String pattern = "%" + escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
+            if (boundedQuery != null) {
+                String pattern = "%" + escapeLike(boundedQuery.toLowerCase(Locale.ROOT)) + "%";
                 predicates.add(cb.or(
                         cb.like(cb.lower(root.get("title")), pattern, '\\'),
                         cb.like(cb.lower(root.get("summary")), pattern, '\\'),
@@ -86,7 +96,9 @@ public class FeedService {
     }
 
     @Transactional
-    public int recordWaClick(String refCode) {
+    public int recordWaClick(String refCode, String ipAddress) {
+        String safeIp = (ipAddress != null && !ipAddress.isBlank()) ? ipAddress.trim() : "unknown";
+        loginSecurityGuard.checkRateLimit("feed:wa:ip:" + safeIp, 60, 900L);
         int updated = feedItemRepository.incrementWaClicksIfPublic(refCode, OPEN_STATUSES);
         if (updated == 0) {
             throw new DomainException(HttpStatus.NOT_FOUND, "FEED_ITEM_NOT_FOUND", "Offre active introuvable");
@@ -100,8 +112,11 @@ public class FeedService {
     public FeedDtos.ReportUnavailableResponse reportUnavailable(
             String refCode,
             FeedDtos.ReportUnavailableRequest req,
-            AuthenticatedUser principal
+            AuthenticatedUser principal,
+            String ipAddress
     ) {
+        String safeIp = (ipAddress != null && !ipAddress.isBlank()) ? ipAddress.trim() : "unknown";
+        loginSecurityGuard.checkRateLimit("feed:report:ip:" + safeIp, 10, 900L);
         FeedItemEntity item = feedItemRepository.findByRefCodeIgnoreCase(refCode)
                 .filter(f -> OPEN_STATUSES.contains(f.getStatus()))
                 .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "FEED_ITEM_NOT_FOUND", "Offre active introuvable"));
@@ -131,6 +146,14 @@ public class FeedService {
                 .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "FEED_ITEM_NOT_FOUND", "Référence introuvable"));
         String safeSlug = item.getSlug().replaceAll("[^a-zA-Z0-9\\-_]", "");
         return "/catalogue/" + item.getPillar().name().toLowerCase(Locale.ROOT) + "/" + safeSlug;
+    }
+
+    private String boundFilter(String value, int maxLen) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
     }
 
     private String escapeLike(String value) {

@@ -2,6 +2,7 @@ package cm.nzountou.global.modules.feed;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -40,7 +41,7 @@ public final class FeedDtos {
     }
 
     public record ReportUnavailableRequest(
-            @Size(max = 20) String buyerPhone,
+            @Pattern(regexp = "^\\+[1-9][0-9]{6,14}$", message = "Format E.164 requis") @Size(max = 20) String buyerPhone,
             @Size(max = 280) String notes
     ) {}
 
@@ -93,7 +94,7 @@ public final class FeedDtos {
 
     public record CreateLeadRequest(
             @NotNull UUID feedItemId,
-            @Size(max = 20) String buyerPhone,
+            @Pattern(regexp = "^\\+[1-9][0-9]{6,14}$", message = "Format E.164 requis") @Size(max = 20) String buyerPhone,
             @Size(max = 280) String notes
     ) {}
 

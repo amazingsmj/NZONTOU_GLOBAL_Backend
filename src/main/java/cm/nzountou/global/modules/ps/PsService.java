@@ -90,7 +90,7 @@ public class PsService implements OfferOwnershipProvider {
             }
             return cb.and(list.toArray(Predicate[]::new));
         };
-        return packageRepository.findAll(spec, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "updatedAt")))
+        return packageRepository.findAll(spec, PageRequest.of(Math.min(Math.max(page, 0), 1000), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "updatedAt")))
                 .stream()
                 .map(p -> PsDtos.ServicePackageResponse.from(p, optionRepository.findByPackageIdOrderByMandatoryDescLabelAsc(p.getId())))
                 .toList();

@@ -18,6 +18,8 @@ import java.util.UUID;
 public class JwtService {
 
     public static final long ACCESS_TOKEN_TTL_SECONDS = 900L; // 15 minutes
+    private static final String JWT_ISSUER = "nzountou-global-api";
+    private static final String JWT_AUDIENCE = "nzountou-global-clients";
     private final SecretKey signingKey;
 
     public JwtService(NzountouProperties properties) {
@@ -28,6 +30,8 @@ public class JwtService {
     public String generateAccessToken(UserEntity user, AuthSurface surface) {
         Instant now = Instant.now();
         return Jwts.builder()
+                .issuer(JWT_ISSUER)
+                .audience().add(JWT_AUDIENCE).and()
                 .subject(user.getId().toString())
                 .claim("phone", user.getPhoneE164())
                 .claim("role", user.getRole().name())
@@ -42,6 +46,8 @@ public class JwtService {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey)
+                    .requireIssuer(JWT_ISSUER)
+                    .requireAudience(JWT_AUDIENCE)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
