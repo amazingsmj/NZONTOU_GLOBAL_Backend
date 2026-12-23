@@ -25,7 +25,7 @@ public class FeedProjectionService {
     public void onOutboxDispatched(OutboxDispatchedEvent event) {
         OfferFeedProjectionEvent p = event.projection();
         String st = p.status();
-        if ("PENDING".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(st)) {
+        if ("PENDING".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(st) || "DELETED".equalsIgnoreCase(st)) {
             feedItemRepository.findById(p.offerId()).ifPresent(feedItemRepository::delete);
             return;
         }

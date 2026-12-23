@@ -144,6 +144,96 @@ public class MediaService {
         return rows.stream().map(MediaDtos.MediaAssetResponse::from).toList();
     }
 
+    @Transactional(readOnly = true)
+    public MediaDtos.DownloadUrlResponse getDownloadUrl(UUID assetId, AuthenticatedUser principal) {
+        MediaAssetEntity asset = assetRepository.findById(assetId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "MEDIA_NOT_FOUND", "Média introuvable"));
+        if (asset.getScanStatus() == ScanStatus.INFECTED) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "MEDIA_INFECTED", "Accès interdit à un média infecté");
+        }
+        if (asset.getScanStatus() == ScanStatus.PENDING) {
+            throw new DomainException(HttpStatus.CONFLICT, "MEDIA_SCAN_PENDING", "Analyse antivirus toujours en cours");
+        }
+        if (asset.getVisibility() == VisibilityLevel.PRIVATE_VAULT) {
+            OfferOwnershipProvider provider = ownershipProviders.get(asset.getDomain().name());
+            UUID ownerUserId = provider != null
+                    ? provider.findOwnerUserId(asset.getEntityId())
+                            .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "ENTITY_NOT_FOUND", "Offre cible introuvable"))
+                    : null;
+            OfferCodeUtils.assertCanModifyOffer(principal, ownerUserId);
+            String url = presignedUrlGateway.presignDownloadGet(VisibilityLevel.PRIVATE_VAULT, asset.getStorageKey(), 300);
+            return new MediaDtos.DownloadUrlResponse(asset.getId(), asset.getVisibility(), url, 300);
+        }
+        String url = presignedUrlGateway.presignDownloadGet(VisibilityLevel.PUBLIC, asset.getStorageKey(), 900);
+        return new MediaDtos.DownloadUrlResponse(asset.getId(), asset.getVisibility(), url, 900);
+    }
+
+    @Transactional
+    public MediaDtos.MediaAssetResponse updateAsset(UUID assetId, AuthenticatedUser principal, MediaDtos.UpdateAssetRequest req) {
+        MediaAssetEntity asset = assetRepository.findByIdForUpdate(assetId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "MEDIA_NOT_FOUND", "Média introuvable"));
+        OfferOwnershipProvider provider = ownershipProviders.get(asset.getDomain().name());
+        UUID ownerUserId = provider != null
+                ? provider.findOwnerUserId(asset.getEntityId())
+                        .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "ENTITY_NOT_FOUND", "Offre cible introuvable"))
+                : null;
+        OfferCodeUtils.assertCanModifyOffer(principal, ownerUserId);
+
+        if (Boolean.TRUE.equals(req.isCover())) {
+            if (asset.getVisibility() != VisibilityLevel.PUBLIC || asset.getScanStatus() == ScanStatus.INFECTED) {
+                throw new DomainException(HttpStatus.CONFLICT, "INVALID_COVER_ASSET", "Seul un média public non infecté peut être couverture");
+            }
+            assetRepository.clearExistingCover(asset.getDomain(), asset.getEntityId());
+            asset.setCover(true);
+        } else if (Boolean.FALSE.equals(req.isCover())) {
+            asset.setCover(false);
+        }
+        if (req.sortOrder() != null) {
+            asset.setSortOrder(req.sortOrder());
+        }
+
+        MediaAssetEntity saved = assetRepository.save(asset);
+        if (saved.isCover() && saved.getScanStatus() == ScanStatus.CLEAN && saved.getVisibility() == VisibilityLevel.PUBLIC) {
+            String coverUrl = saved.getThumbKey() != null ? saved.getThumbKey() : saved.getStorageKey();
+            outboxPublisher.publishMediaCoverUpdate(saved.getEntityId(), coverUrl);
+        }
+        return MediaDtos.MediaAssetResponse.from(saved);
+    }
+
+    @Transactional
+    public void deleteAsset(UUID assetId, AuthenticatedUser principal) {
+        MediaAssetEntity asset = assetRepository.findByIdForUpdate(assetId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "MEDIA_NOT_FOUND", "Média introuvable"));
+        OfferOwnershipProvider provider = ownershipProviders.get(asset.getDomain().name());
+        UUID ownerUserId = provider != null
+                ? provider.findOwnerUserId(asset.getEntityId())
+                        .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "ENTITY_NOT_FOUND", "Offre cible introuvable"))
+                : null;
+        OfferCodeUtils.assertCanModifyOffer(principal, ownerUserId);
+
+        boolean wasCover = asset.isCover();
+        ServiceDomain domain = asset.getDomain();
+        UUID entityId = asset.getEntityId();
+        assetRepository.delete(asset);
+        assetRepository.flush();
+
+        if (wasCover) {
+            List<MediaAssetEntity> remaining = assetRepository
+                    .findByDomainAndEntityIdAndVisibilityAndScanStatusOrderBySortOrderAsc(
+                            domain, entityId, VisibilityLevel.PUBLIC, ScanStatus.CLEAN
+                    );
+            if (!remaining.isEmpty()) {
+                MediaAssetEntity nextCover = remaining.get(0);
+                nextCover.setCover(true);
+                assetRepository.save(nextCover);
+                String coverUrl = nextCover.getThumbKey() != null ? nextCover.getThumbKey() : nextCover.getStorageKey();
+                outboxPublisher.publishMediaCoverUpdate(entityId, coverUrl);
+            } else {
+                outboxPublisher.publishMediaCoverUpdate(entityId, null);
+            }
+        }
+    }
+
     @Transactional
     public MediaDtos.MediaAssetResponse updateScanStatus(UUID assetId, MediaDtos.ScanUpdateRequest req) {
         MediaAssetEntity asset = assetRepository.findByIdForUpdate(assetId)

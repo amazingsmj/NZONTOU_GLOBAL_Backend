@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "NZOUNTOU GLOBAL (PostgreSQL 16)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "nzountou_global",
+      "Username": "nzountou_app",
+      "SSLMode": "prefer"
+    }
+  }
+}

@@ -33,6 +33,16 @@ public final class PsDtos {
             @Size(max = 30) @Valid List<CreateOptionInput> options
     ) {}
 
+    public record UpdateServicePackageRequest(
+            ServiceCategory category,
+            @Size(min = 1, max = 180) String title,
+            @Size(min = 1, max = 5000) String description,
+            @Size(min = 1, max = 5000) String deliverables,
+            @PositiveOrZero @Max(100_000_000_000L) Long basePriceFcfa,
+            @Positive Short deliveryDays,
+            @Size(min = 1, max = 60) String city
+    ) {}
+
     public record UpdatePsStatusRequest(@NotNull PsOfferStatus status) {}
 
     public record CalculateQuoteRequest(@Size(max = 50) List<UUID> optionIds) {}

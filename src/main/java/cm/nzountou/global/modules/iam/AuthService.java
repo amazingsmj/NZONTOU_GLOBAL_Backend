@@ -15,6 +15,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
 
@@ -129,6 +130,18 @@ public class AuthService {
         loginSecurityGuard.checkNotLocked(comboKey);
 
         UserEntity user = userRepository.findByPhoneE164(phone).orElse(null);
+        if (user == null) {
+            String normalized = PhoneNormalizer.normalize(phone);
+            if (normalized != null && !normalized.equals(phone) && normalized.startsWith("+")) {
+                user = userRepository.findByPhoneE164(normalized).orElse(null);
+            }
+        }
+        if (user == null && !phone.startsWith("+")) {
+            List<UserEntity> matches = userRepository.findAllByFullNameIgnoreCase(phone);
+            if (matches.size() == 1) {
+                user = matches.get(0);
+            }
+        }
         String hashToCheck = (user != null && user.getPasswordHash() != null) ? user.getPasswordHash() : dummyPasswordHash;
         boolean passwordMatches = passwordEncoder.matches(req.password(), hashToCheck);
 
@@ -140,10 +153,15 @@ public class AuthService {
         }
 
         if (user.getRole() != UserRole.BUYER) {
-            OptionalLong step = user.isTotpEnabled()
-                    ? totpService.verifyEncryptedAndGetStep(user.getTotpSecretEnc(), req.totpCode())
-                    : OptionalLong.empty();
-            if (step.isEmpty() || !loginSecurityGuard.claimTotpStep(user.getId(), step.getAsLong())) {
+            if (user.isTotpEnabled()) {
+                OptionalLong step = totpService.verifyEncryptedAndGetStep(user.getTotpSecretEnc(), req.totpCode());
+                if (step.isEmpty() || !loginSecurityGuard.claimTotpStep(user.getId(), step.getAsLong())) {
+                    loginSecurityGuard.recordFailure(acctKey);
+                    loginSecurityGuard.recordFailure(ipKey);
+                    loginSecurityGuard.recordFailure(comboKey);
+                    throw new DomainException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Identifiants invalides");
+                }
+            } else if (!properties.getSecurity().isDevAllowNoTotp()) {
                 loginSecurityGuard.recordFailure(acctKey);
                 loginSecurityGuard.recordFailure(ipKey);
                 loginSecurityGuard.recordFailure(comboKey);
@@ -201,6 +219,105 @@ public class AuthService {
         sessionRepository.findByRefreshTokenHash(hash).ifPresent(session ->
                 sessionRepository.revokeAllActiveByFamilyId(session.getFamilyId(), Instant.now())
         );
+    }
+
+    @Transactional
+    public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest req, String ipAddress) {
+        loginSecurityGuard.checkRateLimit("reg:ip:" + normalizeIp(ipAddress), 15, 900L);
+        if (req.surface() == AuthSurface.BACKOFFICE) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "SURFACE_FORBIDDEN", "Inscription publique non autorisée sur Back-Office");
+        }
+        validatePasswordStrength(req.password());
+        if (userRepository.existsByPhoneE164(req.phoneE164())) {
+            throw new DomainException(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS", "Un compte existe déjà avec ce numéro");
+        }
+        UserEntity user = new UserEntity();
+        user.setPhoneE164(req.phoneE164());
+        user.setFullName(req.fullName().trim());
+        user.setCity((req.city() != null && !req.city().isBlank()) ? req.city().trim() : "Yaoundé");
+        user.setRole(UserRole.BUYER);
+        user.setPasswordHash(passwordEncoder.encode(req.password()));
+        user.setVerified(false);
+        user.setPartnerCertified(false);
+        user.setActive(true);
+        try {
+            user = userRepository.save(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DomainException(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS", "Un compte existe déjà avec ce numéro");
+        }
+        return issueTokens(user, req.surface(), UUID.randomUUID()).response();
+    }
+
+    @Transactional
+    public AuthDtos.UserProfileResponse updateProfile(UUID userId, AuthDtos.UpdateProfileRequest req) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Utilisateur introuvable"));
+        if (req.fullName() != null && !req.fullName().isBlank()) {
+            user.setFullName(req.fullName().trim());
+        }
+        if (req.city() != null && !req.city().isBlank()) {
+            user.setCity(req.city().trim());
+        }
+        return AuthDtos.UserProfileResponse.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public void changePassword(UUID userId, AuthDtos.ChangePasswordRequest req) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Utilisateur introuvable"));
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new DomainException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Mot de passe actuel invalide");
+        }
+        if (req.currentPassword().equals(req.newPassword())) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "SAME_PASSWORD", "Le nouveau mot de passe doit être différent de l'actuel");
+        }
+        validatePasswordStrength(req.newPassword());
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        userRepository.save(user);
+        sessionRepository.revokeAllActiveByUserId(userId, Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public AuthDtos.TotpSetupResponse setupTotp(UUID userId, AuthDtos.TotpSetupRequest req) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Utilisateur introuvable"));
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new DomainException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Mot de passe actuel invalide");
+        }
+        String base32Secret = totpService.generateBase32Secret();
+        String uri = totpService.buildOtpAuthUri(user.getPhoneE164(), base32Secret);
+        String setupToken = totpService.createEnrollmentToken(userId, base32Secret);
+        return new AuthDtos.TotpSetupResponse(base32Secret, uri, setupToken, TotpService.ENROLLMENT_TTL_SECONDS);
+    }
+
+    @Transactional
+    public AuthDtos.UserProfileResponse confirmTotp(UUID userId, AuthDtos.TotpConfirmRequest req) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Utilisateur introuvable"));
+        String base32Secret;
+        try {
+            base32Secret = totpService.parseEnrollmentToken(req.setupToken(), userId);
+        } catch (IllegalArgumentException ex) {
+            throw new DomainException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP_SETUP", ex.getMessage());
+        }
+        OptionalLong step = totpService.verifyBase32AndGetStep(base32Secret, req.totpCode());
+        if (step.isEmpty() || !loginSecurityGuard.claimTotpStep(userId, step.getAsLong())) {
+            throw new DomainException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP", "Code TOTP invalide ou déjà utilisé");
+        }
+        user.setTotpSecretEnc(totpService.encryptSecret(base32Secret));
+        return AuthDtos.UserProfileResponse.from(userRepository.save(user));
+    }
+
+    public static void validatePasswordStrength(String password) {
+        if (password == null || password.length() < 8
+                || !password.chars().anyMatch(Character::isLetter)
+                || !password.chars().anyMatch(Character::isDigit)) {
+            throw new DomainException(
+                    HttpStatus.BAD_REQUEST,
+                    "WEAK_PASSWORD",
+                    "Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre"
+            );
+        }
     }
 
     @Transactional(readOnly = true)

@@ -1,6 +1,7 @@
 package cm.nzountou.global.modules.events;
 
 import cm.nzountou.global.common.DomainException;
+import cm.nzountou.global.common.ModerationOfferProvider;
 import cm.nzountou.global.common.OfferCodeUtils;
 import cm.nzountou.global.common.OfferOwnershipProvider;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
@@ -25,7 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class EventsService implements OfferOwnershipProvider {
+public class EventsService implements OfferOwnershipProvider, ModerationOfferProvider {
 
     private static final EnumSet<EventOfferStatus> PUBLIC_STATUSES = EnumSet.of(
             EventOfferStatus.ACTIVE, EventOfferStatus.FULL, EventOfferStatus.CLOSED
@@ -95,6 +96,94 @@ public class EventsService implements OfferOwnershipProvider {
             throw new DomainException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Offre événement introuvable");
         }
         return EventsDtos.EventOfferResponse.from(offer);
+    }
+
+    @Transactional
+    public EventsDtos.EventOfferResponse update(UUID id, AuthenticatedUser principal, EventsDtos.UpdateEventOfferRequest req) {
+        EventOfferEntity offer = offerRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Offre événement introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
+
+        if (!principal.isAdminOrAbove()) {
+            if (offer.getStatus() == EventOfferStatus.CLOSED || offer.getStatus() == EventOfferStatus.REJECTED) {
+                throw new DomainException(HttpStatus.CONFLICT, "OFFER_IMMUTABLE_STATE", "Cet événement ne peut plus être modifié");
+            }
+            if (offer.getStatus() == EventOfferStatus.ACTIVE || offer.getStatus() == EventOfferStatus.FULL) {
+                offer.setStatus(EventOfferStatus.PENDING);
+            }
+        }
+        if (req.category() != null) offer.setCategory(req.category());
+        if (req.title() != null && !req.title().isBlank()) offer.setTitle(req.title().trim());
+        if (req.description() != null && !req.description().isBlank()) offer.setDescription(req.description().trim());
+        if (req.city() != null && !req.city().isBlank()) offer.setCity(req.city().trim());
+        if (req.venue() != null) offer.setVenue(req.venue().isBlank() ? null : req.venue().trim());
+        if (req.eventDate() != null) offer.setEventDate(req.eventDate());
+        if (req.priceFcfa() != null) offer.setPriceFcfa(req.priceFcfa());
+        if (req.capacity() != null) {
+            int taken = 0;
+            if (offer.getCapacity() != null && offer.getSeatsRemaining() != null) {
+                taken = Math.max(0, offer.getCapacity() - offer.getSeatsRemaining());
+            }
+            if (req.capacity() < taken) {
+                throw new DomainException(HttpStatus.CONFLICT, "CAPACITY_BELOW_RESERVED", "La capacité ne peut pas être inférieure aux places déjà réservées (" + taken + ")");
+            }
+            offer.setCapacity(req.capacity());
+            int remaining = req.capacity() - taken;
+            offer.setSeatsRemaining(remaining);
+            if (remaining == 0 && offer.getStatus() == EventOfferStatus.ACTIVE) {
+                offer.setStatus(EventOfferStatus.FULL);
+            } else if (remaining > 0 && offer.getStatus() == EventOfferStatus.FULL) {
+                offer.setStatus(EventOfferStatus.ACTIVE);
+            }
+        }
+
+        EventOfferEntity saved = offerRepository.save(offer);
+        outboxPublisher.publishOfferProjection("OfferUpdated", toProjection(saved));
+        return EventsDtos.EventOfferResponse.from(saved);
+    }
+
+    @Transactional
+    public void delete(UUID id, AuthenticatedUser principal) {
+        EventOfferEntity offer = offerRepository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Offre événement introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
+        if (!registrationRepository.findByEventOfferId(id).isEmpty()) {
+            throw new DomainException(HttpStatus.CONFLICT, "EVENT_HAS_REGISTRATIONS", "Impossible de supprimer un événement ayant des inscriptions");
+        }
+        outboxPublisher.publishOfferProjection("OfferDeleted", new OfferFeedProjectionEvent(
+                offer.getId(), "EVENTS", offer.getRefCode(), OfferCodeUtils.buildSlug(offer.getTitle(), offer.getRefCode()),
+                offer.getOwnerUserId(), offer.getTitle(), OfferCodeUtils.summarize(offer.getDescription(), offer.getTitle()),
+                offer.getPriceFcfa(), offer.getCity(), offer.getVenue(), null, "DELETED", Instant.now()
+        ));
+        offerRepository.delete(offer);
+    }
+
+    @Transactional(readOnly = true)
+    public List<EventsDtos.RegistrationResponse> listRegistrations(UUID eventId, AuthenticatedUser principal) {
+        EventOfferEntity offer = offerRepository.findById(eventId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Offre événement introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
+        return registrationRepository.findByEventOfferId(eventId).stream()
+                .map(EventsDtos.RegistrationResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public EventsDtos.RegistrationResponse verifyAndCheckInQr(String qrCodeToken, AuthenticatedUser principal) {
+        EventRegistrationEntity reg = registrationRepository.findByQrCodeToken(qrCodeToken.trim())
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "QR_NOT_FOUND", "Billet QR introuvable"));
+        EventOfferEntity offer = offerRepository.findById(reg.getEventOfferId())
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Offre associée introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
+
+        if (reg.getStatus() == RegistrationStatus.CHECKED_IN) {
+            throw new DomainException(HttpStatus.CONFLICT, "ALREADY_CHECKED_IN", "Ce billet QR a déjà été validé");
+        }
+        if (reg.getStatus() != RegistrationStatus.CONFIRMED) {
+            throw new DomainException(HttpStatus.CONFLICT, "REGISTRATION_NOT_CONFIRMED", "Seule une inscription confirmée peut être validée à l'entrée");
+        }
+        reg.setStatus(RegistrationStatus.CHECKED_IN);
+        return EventsDtos.RegistrationResponse.from(registrationRepository.save(reg));
     }
 
     @Transactional
@@ -229,6 +318,28 @@ public class EventsService implements OfferOwnershipProvider {
     @Transactional(readOnly = true)
     public Optional<UUID> findOwnerUserId(UUID entityId) {
         return offerRepository.findById(entityId).map(EventOfferEntity::getOwnerUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ModerationOfferSummary> findByStatus(String status, int limit) {
+        EventOfferStatus parsed;
+        try {
+            parsed = EventOfferStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return List.of();
+        }
+        int capped = Math.min(Math.max(limit, 1), 100);
+        return offerRepository.findAll(
+                        (root, query, cb) -> cb.equal(root.get("status"), parsed),
+                        PageRequest.of(0, capped, Sort.by(Sort.Direction.DESC, "updatedAt"))
+                )
+                .stream()
+                .map(e -> new ModerationOfferSummary(
+                        e.getId(), "EVENTS", e.getRefCode(), e.getOwnerUserId(),
+                        e.getTitle(), e.getCity(), e.getPriceFcfa(), e.getStatus().name(), e.getUpdatedAt()
+                ))
+                .toList();
     }
 
     private OfferFeedProjectionEvent toProjection(EventOfferEntity e) {

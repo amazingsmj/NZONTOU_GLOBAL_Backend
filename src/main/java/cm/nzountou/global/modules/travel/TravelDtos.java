@@ -25,6 +25,18 @@ public final class TravelDtos {
             boolean installmentAllowed
     ) {}
 
+    public record UpdateTravelOfferRequest(
+            ProgramType programType,
+            @Size(min = 1, max = 180) String title,
+            @Size(min = 1, max = 5000) String description,
+            @Size(min = 1, max = 80) String destinationCountry,
+            @Size(min = 1, max = 60) String departureCity,
+            @Size(max = 120) String eligibilityLevel,
+            @Size(max = 5000) String requiredDocs,
+            @PositiveOrZero Long priceFcfa,
+            Boolean installmentAllowed
+    ) {}
+
     public record UpdateTravelStatusRequest(@NotNull TravelOfferStatus status) {}
 
     public record CreateTravelFileRequest(

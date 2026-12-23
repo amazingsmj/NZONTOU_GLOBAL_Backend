@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class FeedDtos {
@@ -73,6 +74,20 @@ public final class FeedDtos {
             @Positive Long maxPriceFcfa,
             @Size(max = 100) String keyword,
             AlertChannel channel
+    ) {}
+
+    public record AlertToggleRequest(
+            @NotNull Boolean active
+    ) {}
+
+    public record AlertMatchesResponse(
+            UUID alertId,
+            PillarCode pillar,
+            String city,
+            Long maxPriceFcfa,
+            String keyword,
+            int matchCount,
+            List<FeedItemResponse> items
     ) {}
 
     public record AlertResponse(

@@ -1,6 +1,7 @@
 package cm.nzountou.global.modules.ps;
 
 import cm.nzountou.global.common.DomainException;
+import cm.nzountou.global.common.ModerationOfferProvider;
 import cm.nzountou.global.common.OfferCodeUtils;
 import cm.nzountou.global.common.OfferOwnershipProvider;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
@@ -29,7 +30,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
-public class PsService implements OfferOwnershipProvider {
+public class PsService implements OfferOwnershipProvider, ModerationOfferProvider {
 
     private static final EnumSet<PsOfferStatus> PUBLIC_STATUSES = EnumSet.of(
             PsOfferStatus.ACTIVE, PsOfferStatus.PAUSED
@@ -106,6 +107,58 @@ public class PsService implements OfferOwnershipProvider {
         }
         List<ServiceOptionEntity> options = optionRepository.findByPackageIdOrderByMandatoryDescLabelAsc(pkg.getId());
         return PsDtos.ServicePackageResponse.from(pkg, options);
+    }
+
+    @Transactional
+    public PsDtos.ServicePackageResponse update(UUID id, AuthenticatedUser principal, PsDtos.UpdateServicePackageRequest req) {
+        ServicePackageEntity pkg = packageRepository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "PS_NOT_FOUND", "Pack de service introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, pkg.getOwnerUserId());
+
+        if (!principal.isAdminOrAbove()) {
+            if (pkg.getStatus() == PsOfferStatus.REJECTED || pkg.getStatus() == PsOfferStatus.ARCHIVED) {
+                throw new DomainException(HttpStatus.CONFLICT, "OFFER_IMMUTABLE_STATE", "Ce pack ne peut plus être modifié");
+            }
+            if (pkg.getStatus() == PsOfferStatus.ACTIVE || pkg.getStatus() == PsOfferStatus.PAUSED) {
+                pkg.setStatus(PsOfferStatus.PENDING);
+            }
+        }
+        if (req.category() != null) pkg.setCategory(req.category());
+        if (req.title() != null && !req.title().isBlank()) pkg.setTitle(req.title().trim());
+        if (req.description() != null && !req.description().isBlank()) pkg.setDescription(req.description().trim());
+        if (req.deliverables() != null && !req.deliverables().isBlank()) pkg.setDeliverables(req.deliverables().trim());
+        if (req.basePriceFcfa() != null) pkg.setBasePriceFcfa(req.basePriceFcfa());
+        if (req.deliveryDays() != null) pkg.setDeliveryDays(req.deliveryDays());
+        if (req.city() != null && !req.city().isBlank()) pkg.setCity(req.city().trim());
+
+        ServicePackageEntity saved = packageRepository.save(pkg);
+        outboxPublisher.publishOfferProjection("OfferUpdated", toProjection(saved));
+        return PsDtos.ServicePackageResponse.from(saved, optionRepository.findByPackageIdOrderByMandatoryDescLabelAsc(saved.getId()));
+    }
+
+    @Transactional
+    public void deleteOption(UUID packageId, UUID optionId, AuthenticatedUser principal) {
+        ServicePackageEntity pkg = packageRepository.findById(packageId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "PS_NOT_FOUND", "Pack de service introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, pkg.getOwnerUserId());
+        ServiceOptionEntity opt = optionRepository.findById(optionId)
+                .filter(o -> o.getPackageId().equals(packageId))
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "OPTION_NOT_FOUND", "Option introuvable pour ce pack"));
+        optionRepository.delete(opt);
+    }
+
+    @Transactional
+    public void delete(UUID id, AuthenticatedUser principal) {
+        ServicePackageEntity pkg = packageRepository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "PS_NOT_FOUND", "Pack de service introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, pkg.getOwnerUserId());
+        outboxPublisher.publishOfferProjection("OfferDeleted", new OfferFeedProjectionEvent(
+                pkg.getId(), "PS", pkg.getRefCode(), OfferCodeUtils.buildSlug(pkg.getTitle(), pkg.getRefCode()),
+                pkg.getOwnerUserId(), pkg.getTitle(), OfferCodeUtils.summarize(pkg.getDescription(), pkg.getTitle()),
+                pkg.getBasePriceFcfa(), pkg.getCity(), null, null, "DELETED", Instant.now()
+        ));
+        optionRepository.deleteAll(optionRepository.findByPackageIdOrderByMandatoryDescLabelAsc(id));
+        packageRepository.delete(pkg);
     }
 
     @Transactional
@@ -211,6 +264,28 @@ public class PsService implements OfferOwnershipProvider {
                 total,
                 pkg.getDeliveryDays()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ModerationOfferSummary> findByStatus(String status, int limit) {
+        PsOfferStatus parsed;
+        try {
+            parsed = PsOfferStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return List.of();
+        }
+        int capped = Math.min(Math.max(limit, 1), 100);
+        return packageRepository.findAll(
+                        (root, query, cb) -> cb.equal(root.get("status"), parsed),
+                        PageRequest.of(0, capped, Sort.by(Sort.Direction.DESC, "updatedAt"))
+                )
+                .stream()
+                .map(e -> new ModerationOfferSummary(
+                        e.getId(), "PS", e.getRefCode(), e.getOwnerUserId(),
+                        e.getTitle(), e.getCity(), e.getBasePriceFcfa(), e.getStatus().name(), e.getUpdatedAt()
+                ))
+                .toList();
     }
 
     private OfferFeedProjectionEvent toProjection(ServicePackageEntity p) {

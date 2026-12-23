@@ -1,6 +1,7 @@
 package cm.nzountou.global.modules.travel;
 
 import cm.nzountou.global.common.DomainException;
+import cm.nzountou.global.common.ModerationOfferProvider;
 import cm.nzountou.global.common.OfferCodeUtils;
 import cm.nzountou.global.common.OfferOwnershipProvider;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
@@ -24,7 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class TravelService implements OfferOwnershipProvider {
+public class TravelService implements OfferOwnershipProvider, ModerationOfferProvider {
 
     private static final EnumSet<TravelOfferStatus> PUBLIC_STATUSES = EnumSet.of(
             TravelOfferStatus.ACTIVE, TravelOfferStatus.CLOSED
@@ -103,6 +104,51 @@ public class TravelService implements OfferOwnershipProvider {
     }
 
     @Transactional
+    public TravelDtos.TravelOfferResponse update(UUID id, AuthenticatedUser principal, TravelDtos.UpdateTravelOfferRequest req) {
+        TravelOfferEntity offer = offerRepository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "TRAVEL_NOT_FOUND", "Offre voyage introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
+
+        if (!principal.isAdminOrAbove()) {
+            if (offer.getStatus() == TravelOfferStatus.CLOSED || offer.getStatus() == TravelOfferStatus.REJECTED) {
+                throw new DomainException(HttpStatus.CONFLICT, "OFFER_IMMUTABLE_STATE", "Cette offre ne peut plus être modifiée");
+            }
+            if (offer.getStatus() == TravelOfferStatus.ACTIVE) {
+                offer.setStatus(TravelOfferStatus.PENDING);
+            }
+        }
+        if (req.programType() != null) offer.setProgramType(req.programType());
+        if (req.title() != null && !req.title().isBlank()) offer.setTitle(req.title().trim());
+        if (req.description() != null && !req.description().isBlank()) offer.setDescription(req.description().trim());
+        if (req.destinationCountry() != null && !req.destinationCountry().isBlank()) offer.setDestinationCountry(req.destinationCountry().trim());
+        if (req.departureCity() != null && !req.departureCity().isBlank()) offer.setDepartureCity(req.departureCity().trim());
+        if (req.eligibilityLevel() != null) offer.setEligibilityLevel(req.eligibilityLevel());
+        if (req.requiredDocs() != null) offer.setRequiredDocs(req.requiredDocs());
+        if (req.priceFcfa() != null) offer.setPriceFcfa(req.priceFcfa());
+        if (req.installmentAllowed() != null) offer.setInstallmentAllowed(req.installmentAllowed());
+
+        TravelOfferEntity saved = offerRepository.save(offer);
+        outboxPublisher.publishOfferProjection("OfferUpdated", toProjection(saved));
+        return TravelDtos.TravelOfferResponse.from(saved);
+    }
+
+    @Transactional
+    public void delete(UUID id, AuthenticatedUser principal) {
+        TravelOfferEntity offer = offerRepository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "TRAVEL_NOT_FOUND", "Offre voyage introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
+        if (!fileRepository.findByTravelOfferIdOrderByUpdatedAtDesc(id).isEmpty()) {
+            throw new DomainException(HttpStatus.CONFLICT, "TRAVEL_HAS_FILES", "Impossible de supprimer une offre contenant des dossiers candidats");
+        }
+        outboxPublisher.publishOfferProjection("OfferDeleted", new OfferFeedProjectionEvent(
+                offer.getId(), "TRAVEL", offer.getRefCode(), OfferCodeUtils.buildSlug(offer.getTitle(), offer.getRefCode()),
+                offer.getOwnerUserId(), offer.getTitle(), OfferCodeUtils.summarize(offer.getDescription(), offer.getTitle()),
+                offer.getPriceFcfa(), offer.getDepartureCity(), offer.getDestinationCountry(), null, "DELETED", Instant.now()
+        ));
+        offerRepository.delete(offer);
+    }
+
+    @Transactional
     public TravelDtos.TravelOfferResponse updateStatus(UUID id, AuthenticatedUser principal, TravelOfferStatus target) {
         TravelOfferEntity offer = offerRepository.findById(id)
                 .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "TRAVEL_NOT_FOUND", "Offre voyage introuvable"));
@@ -173,6 +219,28 @@ public class TravelService implements OfferOwnershipProvider {
         OfferCodeUtils.assertCanModifyOffer(principal, offer.getOwnerUserId());
         file.setStage(stage);
         return TravelDtos.TravelFileResponse.from(fileRepository.save(file));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ModerationOfferSummary> findByStatus(String status, int limit) {
+        TravelOfferStatus parsed;
+        try {
+            parsed = TravelOfferStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return List.of();
+        }
+        int capped = Math.min(Math.max(limit, 1), 100);
+        return offerRepository.findAll(
+                        (root, query, cb) -> cb.equal(root.get("status"), parsed),
+                        PageRequest.of(0, capped, Sort.by(Sort.Direction.DESC, "updatedAt"))
+                )
+                .stream()
+                .map(e -> new ModerationOfferSummary(
+                        e.getId(), "TRAVEL", e.getRefCode(), e.getOwnerUserId(),
+                        e.getTitle(), e.getDepartureCity(), e.getPriceFcfa(), e.getStatus().name(), e.getUpdatedAt()
+                ))
+                .toList();
     }
 
     private OfferFeedProjectionEvent toProjection(TravelOfferEntity t) {

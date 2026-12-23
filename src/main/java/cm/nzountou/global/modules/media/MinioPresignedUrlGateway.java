@@ -16,13 +16,22 @@ public class MinioPresignedUrlGateway implements PresignedUrlGateway {
 
     private final MinioClient minioClient;
     private final String quarantineBucket;
+    private final String publicBucket;
+    private final String vaultBucket;
 
     public MinioPresignedUrlGateway(NzountouProperties properties) {
+        String publicEndpoint = properties.getMinio().getPublicEndpoint();
+        String signingEndpoint = (publicEndpoint != null && !publicEndpoint.isBlank())
+                ? publicEndpoint
+                : properties.getMinio().getEndpoint();
         this.minioClient = MinioClient.builder()
-                .endpoint(properties.getMinio().getEndpoint())
+                .endpoint(signingEndpoint)
+                .region("us-east-1")
                 .credentials(properties.getMinio().getAccessKey(), properties.getMinio().getSecretKey())
                 .build();
         this.quarantineBucket = properties.getMinio().getBucketQuarantine();
+        this.publicBucket = properties.getMinio().getBucketPublic();
+        this.vaultBucket = properties.getMinio().getBucketVault();
     }
 
     @Override
@@ -39,6 +48,23 @@ public class MinioPresignedUrlGateway implements PresignedUrlGateway {
             );
         } catch (Exception e) {
             throw new IllegalStateException("Impossible de générer l'URL pré-signée MinIO", e);
+        }
+    }
+
+    @Override
+    public String presignDownloadGet(VisibilityLevel visibility, String storageKey, int expirySeconds) {
+        String bucket = (visibility == VisibilityLevel.PRIVATE_VAULT) ? vaultBucket : publicBucket;
+        try {
+            return minioClient.getPresignedObjectUrl(
+                    GetPresignedObjectUrlArgs.builder()
+                            .method(Method.GET)
+                            .bucket(bucket)
+                            .object(storageKey)
+                            .expiry(expirySeconds, TimeUnit.SECONDS)
+                            .build()
+            );
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossible de générer l'URL pré-signée de lecture MinIO", e);
         }
     }
 }

@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,6 +39,28 @@ public class AlertController {
     @GetMapping
     public List<FeedDtos.AlertResponse> list(@AuthenticationPrincipal AuthenticatedUser principal) {
         return service.listAlerts(principal.id());
+    }
+
+    @GetMapping("/matches")
+    public List<FeedDtos.AlertMatchesResponse> listMatches(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return service.listAllAlertMatches(principal.id());
+    }
+
+    @GetMapping("/{alertId}/matches")
+    public FeedDtos.AlertMatchesResponse getMatches(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable UUID alertId
+    ) {
+        return service.getAlertMatches(principal.id(), alertId);
+    }
+
+    @PatchMapping("/{alertId}")
+    public FeedDtos.AlertResponse toggle(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @PathVariable UUID alertId,
+            @Valid @RequestBody FeedDtos.AlertToggleRequest req
+    ) {
+        return service.toggleAlert(principal.id(), alertId, req.active());
     }
 
     @DeleteMapping("/{alertId}")

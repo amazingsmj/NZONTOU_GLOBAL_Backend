@@ -1,0 +1,334 @@
+name: nzountou-global
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nzountou-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nzountou_global}
+      POSTGRES_USER: ${POSTGRES_USER:-nzountou_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD dans .env}
+      TZ: Africa/Douala
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  redis:
+    image: redis:7-alpine
+    container_name: nzountou-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Definir REDIS_PASSWORD dans .env}
+    command: >
+      /bin/sh -c 'exec redis-server
+      --appendonly yes
+      --requirepass "$REDIS_PASSWORD"
+      --maxmemory 256mb
+      --maxmemory-policy noeviction'
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  minio:
+    image: minio/minio:latest
+    pull_policy: if_not_present
+    container_name: nzountou-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Definir MINIO_ROOT_USER dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Definir MINIO_ROOT_PASSWORD dans .env}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  minio-init:
+    image: minio/minio:latest
+    pull_policy: if_not_present
+    container_name: nzountou-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Definir MINIO_ROOT_USER dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Definir MINIO_ROOT_PASSWORD dans .env}
+      MINIO_WORKER_USER: ${MINIO_WORKER_USER:-nzountou-worker-svc}
+      MINIO_WORKER_PASSWORD: ${MINIO_WORKER_PASSWORD:?Definir MINIO_WORKER_PASSWORD dans .env}
+      MINIO_BUCKET_QUARANTINE: ${MINIO_BUCKET_QUARANTINE:-nzountou-quarantine}
+      MINIO_BUCKET_PUBLIC: ${MINIO_BUCKET_PUBLIC:-nzountou-public-media}
+      MINIO_BUCKET_VAULT: ${MINIO_BUCKET_VAULT:-nzountou-private-vault}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$MINIO_BUCKET_QUARANTINE"
+        mc mb --ignore-existing "local/$MINIO_BUCKET_PUBLIC"
+        mc mb --ignore-existing "local/$MINIO_BUCKET_VAULT"
+        mc anonymous set none "local/$MINIO_BUCKET_QUARANTINE"
+        mc anonymous set download "local/$MINIO_BUCKET_PUBLIC"
+        mc anonymous set none "local/$MINIO_BUCKET_VAULT"
+        mc version enable "local/$MINIO_BUCKET_VAULT"
+        cat > /tmp/nzountou-worker-policy.json <<EOF
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": ["s3:GetBucketLocation"],
+              "Resource": [
+                "arn:aws:s3:::$$MINIO_BUCKET_QUARANTINE",
+                "arn:aws:s3:::$$MINIO_BUCKET_PUBLIC",
+                "arn:aws:s3:::$$MINIO_BUCKET_VAULT"
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": ["s3:GetObject", "s3:DeleteObject"],
+              "Resource": ["arn:aws:s3:::$$MINIO_BUCKET_QUARANTINE/*"]
+            },
+            {
+              "Effect": "Allow",
+              "Action": ["s3:PutObject"],
+              "Resource": ["arn:aws:s3:::$$MINIO_BUCKET_PUBLIC/*", "arn:aws:s3:::$$MINIO_BUCKET_VAULT/*"]
+            }
+          ]
+        }
+        EOF
+        mc admin policy create local nzountou-worker-policy /tmp/nzountou-worker-policy.json || true
+        mc admin user add local "$MINIO_WORKER_USER" "$MINIO_WORKER_PASSWORD" || true
+        mc admin policy attach local nzountou-worker-policy --user "$MINIO_WORKER_USER"
+
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: nzountou-clamav
+    restart: unless-stopped
+    environment:
+      CLAMD_CONF_StreamMaxLength: 104857600
+      CLAMD_CONF_MaxFileSize: 104857600
+      CLAMD_CONF_MaxScanSize: 209715200
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  backend:
+    build:
+      context: .
+    container_name: nzountou-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SERVER_PORT: 8080
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-nzountou_global}
+      POSTGRES_USER: ${POSTGRES_USER:-nzountou_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD dans .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Definir REDIS_PASSWORD dans .env}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Definir MINIO_ROOT_USER dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Definir MINIO_ROOT_PASSWORD dans .env}
+      MINIO_BUCKET_QUARANTINE: ${MINIO_BUCKET_QUARANTINE:-nzountou-quarantine}
+      MINIO_BUCKET_PUBLIC: ${MINIO_BUCKET_PUBLIC:-nzountou-public-media}
+      MINIO_BUCKET_VAULT: ${MINIO_BUCKET_VAULT:-nzountou-private-vault}
+      JWT_SECRET: ${JWT_SECRET:?Definir JWT_SECRET dans .env}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:?Definir OTP_HMAC_SECRET dans .env}
+      TOTP_ENCRYPTION_SECRET: ${TOTP_ENCRYPTION_SECRET:?Definir TOTP_ENCRYPTION_SECRET dans .env}
+      WORKER_HMAC_SECRET: ${WORKER_HMAC_SECRET:?Definir WORKER_HMAC_SECRET dans .env}
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      WHATSAPP_API_URL: ${WHATSAPP_API_URL:-https://graph.facebook.com/v21.0}
+      WHATSAPP_API_TOKEN: ${WHATSAPP_API_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_OTP_TEMPLATE_NAME: ${WHATSAPP_OTP_TEMPLATE_NAME:-nzountou_otp_auth}
+      WHATSAPP_OTP_TEMPLATE_LANG: ${WHATSAPP_OTP_TEMPLATE_LANG:-fr}
+      WHATSAPP_OTP_DELIVERY_MODE: ${WHATSAPP_OTP_DELIVERY_MODE:-template}
+      OUTBOX_POLL_MS: ${OUTBOX_POLL_MS:-5000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      DEV_BOOTSTRAP_ENABLED: ${DEV_BOOTSTRAP_ENABLED:-true}
+      DEV_BOOTSTRAP_USERNAME: ${DEV_BOOTSTRAP_USERNAME:-Smj}
+      DEV_BOOTSTRAP_PHONE: ${DEV_BOOTSTRAP_PHONE:-+23765510279}
+      DEV_BOOTSTRAP_PASSWORD: ${DEV_BOOTSTRAP_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  workers:
+    build:
+      context: ${WORKERS_CONTEXT:-../workers}
+    container_name: nzountou-workers
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=512M,noexec,nosuid
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Definir REDIS_PASSWORD dans .env}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_WORKER_USER: ${MINIO_WORKER_USER:-nzountou-worker-svc}
+      MINIO_WORKER_PASSWORD: ${MINIO_WORKER_PASSWORD:?Definir MINIO_WORKER_PASSWORD dans .env}
+      MINIO_BUCKET_QUARANTINE: ${MINIO_BUCKET_QUARANTINE:-nzountou-quarantine}
+      MINIO_BUCKET_PUBLIC: ${MINIO_BUCKET_PUBLIC:-nzountou-public-media}
+      MINIO_BUCKET_VAULT: ${MINIO_BUCKET_VAULT:-nzountou-private-vault}
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
+      CLAMAV_MAX_BYTES: ${CLAMAV_MAX_BYTES:-104857600}
+      BACKEND_API_URL: http://backend:8080
+      WORKER_HMAC_SECRET: ${WORKER_HMAC_SECRET:?Definir WORKER_HMAC_SECRET dans .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  frontend-web:
+    build:
+      context: ${FRONTEND_WEB_CONTEXT:-../frontend-web}
+      args:
+        VITE_MEDIA_PUBLIC_BASE_URL: ${VITE_MEDIA_PUBLIC_BASE_URL:-http://localhost:9000/nzountou-public-media}
+        VITE_WHATSAPP_NUMBER: ${VITE_WHATSAPP_NUMBER:-237690000000}
+    container_name: nzountou-frontend-web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_WEB_PORT:-5173}:8081"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  frontend-admin:
+    build:
+      context: ${FRONTEND_ADMIN_CONTEXT:-../frontend-admin}
+      args:
+        VITE_PUBLIC_SITE_URL: ${VITE_PUBLIC_SITE_URL:-http://localhost:5173}
+    container_name: nzountou-frontend-admin
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_ADMIN_PORT:-5174}:8082"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    pull_policy: if_not_present
+    container_name: nzountou-pgadmin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-smj@nzountou.cm}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?Definir PGADMIN_DEFAULT_PASSWORD dans .env}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/misc/ping >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  pg_data:
+  pgadmin_data:
+  redis_data:
+  minio_data:
+  clamav_data:

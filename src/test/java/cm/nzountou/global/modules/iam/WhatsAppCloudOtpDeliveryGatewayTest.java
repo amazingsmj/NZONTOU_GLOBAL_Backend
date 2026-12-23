@@ -62,6 +62,32 @@ class WhatsAppCloudOtpDeliveryGatewayTest {
     }
 
     @Test
+    void shouldDispatchMetaGraphApiTextMessageInTextMode() {
+        NzountouProperties props = new NzountouProperties();
+        props.getWhatsapp().setEnabled(true);
+        props.getWhatsapp().setApiUrl("https://graph.facebook.com/v21.0");
+        props.getWhatsapp().setPhoneNumberId("123456789");
+        props.getWhatsapp().setAccessToken("secret-wa-token");
+        props.getWhatsapp().setOtpDeliveryMode("text");
+
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        WhatsAppCloudOtpDeliveryGateway gateway = new WhatsAppCloudOtpDeliveryGateway(props, builder);
+
+        server.expect(requestTo("https://graph.facebook.com/v21.0/123456789/messages"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer secret-wa-token"))
+                .andExpect(jsonPath("$.messaging_product").value("whatsapp"))
+                .andExpect(jsonPath("$.to").value("237655190279"))
+                .andExpect(jsonPath("$.type").value("text"))
+                .andExpect(jsonPath("$.text.body").value(containsString("482910")))
+                .andRespond(withSuccess("{\"messages\":[{\"id\":\"wamid.text\"}]}", MediaType.APPLICATION_JSON));
+
+        gateway.sendOtp("+237655190279", "482910");
+        server.verify();
+    }
+
+    @Test
     void shouldFailFastWhenEnabledWithoutCredentialsOrInsecureUrl() {
         NzountouProperties props = new NzountouProperties();
         props.getWhatsapp().setEnabled(true);

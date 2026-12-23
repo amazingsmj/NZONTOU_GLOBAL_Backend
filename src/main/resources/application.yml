@@ -54,6 +54,7 @@ springdoc:
 nzountou:
   minio:
     endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT:http://localhost:9000}}
     access-key: ${MINIO_ROOT_USER}
     secret-key: ${MINIO_ROOT_PASSWORD}
     bucket-quarantine: ${MINIO_BUCKET_QUARANTINE:nzountou-quarantine}
@@ -74,11 +75,16 @@ nzountou:
     access-token: ${WHATSAPP_API_TOKEN:}
     otp-template-name: ${WHATSAPP_OTP_TEMPLATE_NAME:nzountou_otp_auth}
     otp-template-lang: ${WHATSAPP_OTP_TEMPLATE_LANG:fr}
+    otp-delivery-mode: ${WHATSAPP_OTP_DELIVERY_MODE:template}
   outbox:
     poll-ms: ${OUTBOX_POLL_MS:5000}
     stream-p0: ${OUTBOX_STREAM_P0:nzountou:stream:p0}
     stream-p1: ${OUTBOX_STREAM_P1:nzountou:stream:p1}
     stream-p2: ${OUTBOX_STREAM_P2:nzountou:stream:p2}
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    gemini-api-base-url: ${GEMINI_API_BASE_URL:https://generativelanguage.googleapis.com}
   pillars:
     - code: IMMO
       label: IMMO
@@ -130,11 +136,18 @@ nzountou:
     otp-hmac-secret: ${OTP_HMAC_SECRET:dev-only-change-otp-hmac-32-chars}
     totp-encryption-secret: ${TOTP_ENCRYPTION_SECRET:dev-only-change-totp-aes-32-chars}
     worker-hmac-secret: ${WORKER_HMAC_SECRET:dev-only-change-worker-hmac-32-char}
+    dev-allow-no-totp: true
     allowed-origins:
       - http://localhost:3000
       - http://localhost:5173
+      - http://localhost:5174
       - https://nzountou.cm
       - https://admin.nzountou.cm
+  dev-bootstrap:
+    enabled: ${DEV_BOOTSTRAP_ENABLED:true}
+    username: ${DEV_BOOTSTRAP_USERNAME:Smj}
+    phone-e164: ${DEV_BOOTSTRAP_PHONE:+23765510279}
+    password: ${DEV_BOOTSTRAP_PASSWORD:Admin@12345}
 
 ---
 spring:
@@ -148,6 +161,9 @@ springdoc:
     enabled: false
 nzountou:
   security:
+    dev-allow-no-totp: false
     allowed-origins:
       - https://nzountou.cm
       - https://admin.nzountou.cm
+  dev-bootstrap:
+    enabled: false

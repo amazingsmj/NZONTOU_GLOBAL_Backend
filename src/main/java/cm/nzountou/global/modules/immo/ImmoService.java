@@ -2,6 +2,7 @@ package cm.nzountou.global.modules.immo;
 
 import cm.nzountou.global.common.DomainException;
 import cm.nzountou.global.common.ExpirableOfferService;
+import cm.nzountou.global.common.ModerationOfferProvider;
 import cm.nzountou.global.common.OfferCodeUtils;
 import cm.nzountou.global.common.OfferOwnershipProvider;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
@@ -25,7 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class ImmoService implements OfferOwnershipProvider, ExpirableOfferService {
+public class ImmoService implements OfferOwnershipProvider, ExpirableOfferService, ModerationOfferProvider {
 
     private static final EnumSet<ImmoOfferStatus> PUBLIC_STATUSES = EnumSet.of(
             ImmoOfferStatus.ACTIVE, ImmoOfferStatus.RESERVED, ImmoOfferStatus.SOLD
@@ -108,6 +109,56 @@ public class ImmoService implements OfferOwnershipProvider, ExpirableOfferServic
     }
 
     @Transactional
+    public ImmoDtos.PropertyResponse update(UUID id, AuthenticatedUser principal, ImmoDtos.UpdatePropertyRequest req) {
+        PropertyEntity entity = repository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "IMMO_NOT_FOUND", "Bien immobilier introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, entity.getOwnerUserId());
+
+        if (!principal.isAdminOrAbove()) {
+            if (entity.getStatus() == ImmoOfferStatus.SOLD || entity.getStatus() == ImmoOfferStatus.REJECTED) {
+                throw new DomainException(HttpStatus.CONFLICT, "OFFER_IMMUTABLE_STATE", "Ce bien ne peut plus être modifié");
+            }
+            if (entity.getStatus() == ImmoOfferStatus.ACTIVE || entity.getStatus() == ImmoOfferStatus.RESERVED) {
+                entity.setStatus(ImmoOfferStatus.PENDING);
+            }
+        }
+        if (req.category() != null) entity.setCategory(req.category());
+        if (req.title() != null && !req.title().isBlank()) entity.setTitle(req.title().trim());
+        if (req.description() != null && !req.description().isBlank()) entity.setDescription(req.description().trim());
+        if (req.city() != null && !req.city().isBlank()) entity.setCity(req.city().trim());
+        if (req.neighborhood() != null && !req.neighborhood().isBlank()) entity.setNeighborhood(req.neighborhood().trim());
+        if (req.priceFcfa() != null) entity.setPriceFcfa(req.priceFcfa());
+        if (req.pricePerSqmFcfa() != null) entity.setPricePerSqmFcfa(req.pricePerSqmFcfa());
+        if (req.commissionFcfa() != null) entity.setCommissionFcfa(req.commissionFcfa());
+        if (req.areaSqm() != null) entity.setAreaSqm(req.areaSqm());
+        if (req.subdividable() != null) entity.setSubdividable(req.subdividable());
+        if (req.monthlyRentFcfa() != null) entity.setMonthlyRentFcfa(req.monthlyRentFcfa());
+        if (req.titleStatus() != null) entity.setTitleStatus(req.titleStatus());
+        if (req.singleSignatory() != null) entity.setSingleSignatory(req.singleSignatory());
+
+        PropertyEntity saved = repository.save(entity);
+        outboxPublisher.publishOfferProjection("OfferUpdated", toProjection(saved));
+        return ImmoDtos.PropertyResponse.from(saved, true);
+    }
+
+    @Transactional
+    public void delete(UUID id, AuthenticatedUser principal) {
+        PropertyEntity entity = repository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "IMMO_NOT_FOUND", "Bien immobilier introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, entity.getOwnerUserId());
+        outboxPublisher.publishOfferProjection("OfferDeleted", toDeletedProjection(entity));
+        repository.delete(entity);
+    }
+
+    private OfferFeedProjectionEvent toDeletedProjection(PropertyEntity e) {
+        return new OfferFeedProjectionEvent(
+                e.getId(), "IMMO", e.getRefCode(), OfferCodeUtils.buildSlug(e.getTitle(), e.getRefCode()),
+                e.getOwnerUserId(), e.getTitle(), OfferCodeUtils.summarize(e.getDescription(), e.getTitle()),
+                e.getPriceFcfa(), e.getCity(), e.getNeighborhood(), null, "DELETED", e.getExpiresAt()
+        );
+    }
+
+    @Transactional
     public ImmoDtos.PropertyResponse updateStatus(UUID id, AuthenticatedUser principal, ImmoOfferStatus target) {
         PropertyEntity entity = repository.findById(id)
                 .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "IMMO_NOT_FOUND", "Bien immobilier introuvable"));
@@ -144,6 +195,28 @@ public class ImmoService implements OfferOwnershipProvider, ExpirableOfferServic
     @Transactional(readOnly = true)
     public Optional<UUID> findOwnerUserId(UUID entityId) {
         return repository.findById(entityId).map(PropertyEntity::getOwnerUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ModerationOfferSummary> findByStatus(String status, int limit) {
+        ImmoOfferStatus parsed;
+        try {
+            parsed = ImmoOfferStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return List.of();
+        }
+        int capped = Math.min(Math.max(limit, 1), 100);
+        return repository.findAll(
+                        (root, query, cb) -> cb.equal(root.get("status"), parsed),
+                        PageRequest.of(0, capped, Sort.by(Sort.Direction.DESC, "updatedAt"))
+                )
+                .stream()
+                .map(e -> new ModerationOfferSummary(
+                        e.getId(), "IMMO", e.getRefCode(), e.getOwnerUserId(),
+                        e.getTitle(), e.getCity(), e.getPriceFcfa(), e.getStatus().name(), e.getUpdatedAt()
+                ))
+                .toList();
     }
 
     @Override

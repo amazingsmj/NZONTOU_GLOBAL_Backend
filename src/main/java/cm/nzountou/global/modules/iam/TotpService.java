@@ -6,12 +6,15 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.OptionalLong;
+import java.util.UUID;
 
 @Service
 public class TotpService {
@@ -44,14 +47,40 @@ public class TotpService {
         return generateCodeAtStep(base32Secret, Instant.now().getEpochSecond() / PERIOD_SECONDS);
     }
 
-    public OptionalLong verifyEncryptedAndGetStep(String encryptedSecret, String code) {
-        if (encryptedSecret == null || code == null || !code.matches("^\\d{6}$")) {
-            return OptionalLong.empty();
-        }
-        String base32Secret;
+    public static final long ENROLLMENT_TTL_SECONDS = 600L;
+
+    public String buildOtpAuthUri(String phoneE164, String base32Secret) {
+        String issuer = URLEncoder.encode("NZOUNTOU GLOBAL", StandardCharsets.UTF_8);
+        String label = URLEncoder.encode("NZOUNTOU GLOBAL:" + phoneE164, StandardCharsets.UTF_8);
+        return "otpauth://totp/" + label + "?secret=" + base32Secret + "&issuer=" + issuer
+                + "&digits=" + DIGITS + "&period=" + PERIOD_SECONDS;
+    }
+
+    public String createEnrollmentToken(UUID userId, String base32Secret) {
+        long expiresAt = Instant.now().getEpochSecond() + ENROLLMENT_TTL_SECONDS;
+        return CryptoUtils.encryptAesGcm(encryptionSecret, userId + "|" + expiresAt + "|" + base32Secret);
+    }
+
+    public String parseEnrollmentToken(String setupToken, UUID expectedUserId) {
+        String payload;
         try {
-            base32Secret = decryptSecret(encryptedSecret);
-        } catch (IllegalStateException e) {
+            payload = CryptoUtils.decryptAesGcm(encryptionSecret, setupToken);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Jeton d'enrôlement 2FA invalide", ex);
+        }
+        String[] parts = payload.split("\\|", 3);
+        if (parts.length != 3 || !parts[0].equals(expectedUserId.toString())) {
+            throw new IllegalArgumentException("Jeton d'enrôlement 2FA invalide");
+        }
+        long expiresAt = Long.parseLong(parts[1]);
+        if (Instant.now().getEpochSecond() > expiresAt) {
+            throw new IllegalArgumentException("Jeton d'enrôlement 2FA expiré");
+        }
+        return parts[2];
+    }
+
+    public OptionalLong verifyBase32AndGetStep(String base32Secret, String code) {
+        if (base32Secret == null || base32Secret.isBlank() || code == null || !code.matches("^\\d{6}$")) {
             return OptionalLong.empty();
         }
         long currentStep = Instant.now().getEpochSecond() / PERIOD_SECONDS;
@@ -62,6 +91,19 @@ public class TotpService {
             }
         }
         return OptionalLong.empty();
+    }
+
+    public OptionalLong verifyEncryptedAndGetStep(String encryptedSecret, String code) {
+        if (encryptedSecret == null || code == null || !code.matches("^\\d{6}$")) {
+            return OptionalLong.empty();
+        }
+        String base32Secret;
+        try {
+            base32Secret = decryptSecret(encryptedSecret);
+        } catch (IllegalStateException e) {
+            return OptionalLong.empty();
+        }
+        return verifyBase32AndGetStep(base32Secret, code);
     }
 
     private String generateCodeAtStep(String base32Secret, long step) {

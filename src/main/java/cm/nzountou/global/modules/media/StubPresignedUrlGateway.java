@@ -11,4 +11,12 @@ public class StubPresignedUrlGateway implements PresignedUrlGateway {
     public String presignQuarantinePut(String storageKey, String contentType) {
         return "https://minio-test.local/nzountou-quarantine/" + storageKey;
     }
+
+    @Override
+    public String presignDownloadGet(VisibilityLevel visibility, String storageKey, int expirySeconds) {
+        String bucket = (visibility == VisibilityLevel.PRIVATE_VAULT)
+                ? "nzountou-private-vault"
+                : "nzountou-public-media";
+        return "https://minio-test.local/" + bucket + "/" + storageKey + "?expires=" + expirySeconds;
+    }
 }

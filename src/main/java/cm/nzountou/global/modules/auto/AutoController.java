@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,6 +58,26 @@ public class AutoController {
             @Valid @RequestBody AutoDtos.CreateVehicleRequest req
     ) {
         return autoService.create(principal, req);
+    }
+
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public AutoDtos.VehicleResponse update(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody AutoDtos.UpdateVehicleRequest req
+    ) {
+        return autoService.update(id, principal, req);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public void delete(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        autoService.delete(id, principal);
     }
 
     @PatchMapping("/{id}/status")

@@ -36,6 +36,18 @@ public final class MediaDtos {
             ScanStatus scanStatus
     ) {}
 
+    public record DownloadUrlResponse(
+            UUID assetId,
+            VisibilityLevel visibility,
+            String downloadUrl,
+            int expiresInSeconds
+    ) {}
+
+    public record UpdateAssetRequest(
+            Boolean isCover,
+            @Min(0) @Max(500) Short sortOrder
+    ) {}
+
     public record ScanUpdateRequest(
             @NotNull ScanStatus scanStatus,
             @Pattern(regexp = "^(?=.{1,512}$)(?!.*\\.\\.)[a-zA-Z0-9][a-zA-Z0-9/._-]*$",

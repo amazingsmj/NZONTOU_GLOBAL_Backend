@@ -33,6 +33,22 @@ public final class ImmoDtos {
             boolean singleSignatory
     ) {}
 
+    public record UpdatePropertyRequest(
+            ImmoCategory category,
+            @Size(min = 1, max = 180) String title,
+            @Size(min = 1, max = 5000) String description,
+            @Size(min = 1, max = 60) String city,
+            @Size(min = 1, max = 80) String neighborhood,
+            @Positive Long priceFcfa,
+            @Positive Integer pricePerSqmFcfa,
+            @Min(0) Long commissionFcfa,
+            @Positive @Digits(integer = 10, fraction = 2) BigDecimal areaSqm,
+            Boolean subdividable,
+            @Positive Long monthlyRentFcfa,
+            LandTitleStatus titleStatus,
+            Boolean singleSignatory
+    ) {}
+
     public record UpdateImmoStatusRequest(
             @NotNull ImmoOfferStatus status
     ) {}

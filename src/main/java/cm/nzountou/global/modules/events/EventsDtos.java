@@ -27,6 +27,21 @@ public final class EventsDtos {
             @Positive Integer capacity
     ) {}
 
+    public record UpdateEventOfferRequest(
+            EventCategory category,
+            @Size(min = 1, max = 180) String title,
+            @Size(min = 1, max = 5000) String description,
+            @Size(min = 1, max = 60) String city,
+            @Size(max = 140) String venue,
+            Instant eventDate,
+            @Positive Long priceFcfa,
+            @Positive Integer capacity
+    ) {}
+
+    public record VerifyQrRequest(
+            @NotBlank @Size(max = 128) String qrCodeToken
+    ) {}
+
     public record UpdateEventStatusRequest(
             @NotNull EventOfferStatus status
     ) {}

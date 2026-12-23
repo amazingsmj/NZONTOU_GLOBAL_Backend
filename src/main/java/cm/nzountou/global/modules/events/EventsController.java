@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -55,6 +56,44 @@ public class EventsController {
             @Valid @RequestBody EventsDtos.CreateEventOfferRequest req
     ) {
         return eventsService.create(principal, req);
+    }
+
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public EventsDtos.EventOfferResponse update(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody EventsDtos.UpdateEventOfferRequest req
+    ) {
+        return eventsService.update(id, principal, req);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public void delete(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        eventsService.delete(id, principal);
+    }
+
+    @GetMapping("/{eventId}/registrations")
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public List<EventsDtos.RegistrationResponse> listRegistrations(
+            @PathVariable UUID eventId,
+            @AuthenticationPrincipal AuthenticatedUser principal
+    ) {
+        return eventsService.listRegistrations(eventId, principal);
+    }
+
+    @PostMapping("/registrations/verify-qr")
+    @PreAuthorize("hasAnyRole('PARTNER','ADMIN','SUPER_ADMIN')")
+    public EventsDtos.RegistrationResponse verifyQr(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody EventsDtos.VerifyQrRequest req
+    ) {
+        return eventsService.verifyAndCheckInQr(req.qrCodeToken(), principal);
     }
 
     @PatchMapping("/{id}/status")

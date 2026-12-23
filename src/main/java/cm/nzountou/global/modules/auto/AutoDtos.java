@@ -32,6 +32,23 @@ public final class AutoDtos {
             @Min(0) Long commissionFcfa
     ) {}
 
+    public record UpdateVehicleRequest(
+            AutoCategory category,
+            @Size(min = 1, max = 180) String title,
+            @Size(min = 1, max = 5000) String description,
+            @Size(min = 1, max = 60) String brand,
+            @Size(min = 1, max = 60) String model,
+            @Min(1950) @Max(2035) Short modelYear,
+            @Min(1) @Max(2000) Short horsepowerCv,
+            TransmissionType transmission,
+            SteeringSide steering,
+            Boolean engineUnopened,
+            Boolean neverUsedAsTaxi,
+            @Size(min = 1, max = 60) String city,
+            @Positive Long priceFcfa,
+            @Min(0) Long commissionFcfa
+    ) {}
+
     public record UpdateAutoStatusRequest(
             @NotNull AutoOfferStatus status
     ) {}

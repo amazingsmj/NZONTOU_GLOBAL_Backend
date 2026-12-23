@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.net.URI;
 import java.util.List;
@@ -61,27 +62,39 @@ public class WhatsAppCloudOtpDeliveryGateway implements OtpDeliveryGateway {
         NzountouProperties.Whatsapp wa = properties.getWhatsapp();
         String toDigits = phoneE164.startsWith("+") ? phoneE164.substring(1) : phoneE164;
 
-        Map<String, Object> body = Map.of(
-                "messaging_product", "whatsapp",
-                "to", toDigits,
-                "type", "template",
-                "template", Map.of(
-                        "name", wa.getOtpTemplateName(),
-                        "language", Map.of("code", wa.getOtpTemplateLang()),
-                        "components", List.of(
-                                Map.of(
-                                        "type", "body",
-                                        "parameters", List.of(Map.of("type", "text", "text", otpCode))
-                                ),
-                                Map.of(
-                                        "type", "button",
-                                        "sub_type", "url",
-                                        "index", "0",
-                                        "parameters", List.of(Map.of("type", "text", "text", otpCode))
-                                )
-                        )
-                )
-        );
+        Map<String, Object> body;
+        if ("text".equalsIgnoreCase(wa.getOtpDeliveryMode())) {
+            body = Map.of(
+                    "messaging_product", "whatsapp",
+                    "to", toDigits,
+                    "type", "text",
+                    "text", Map.of(
+                            "body", "Votre code de vérification NZOUNTOU GLOBAL est : " + otpCode + " (valable 5 min). Ne le partagez avec personne."
+                    )
+            );
+        } else {
+            body = Map.of(
+                    "messaging_product", "whatsapp",
+                    "to", toDigits,
+                    "type", "template",
+                    "template", Map.of(
+                            "name", wa.getOtpTemplateName(),
+                            "language", Map.of("code", wa.getOtpTemplateLang()),
+                            "components", List.of(
+                                    Map.of(
+                                            "type", "body",
+                                            "parameters", List.of(Map.of("type", "text", "text", otpCode))
+                                    ),
+                                    Map.of(
+                                            "type", "button",
+                                            "sub_type", "url",
+                                            "index", "0",
+                                            "parameters", List.of(Map.of("type", "text", "text", otpCode))
+                                    )
+                            )
+                    )
+            );
+        }
 
         try {
             restClient.post()
@@ -91,7 +104,10 @@ public class WhatsAppCloudOtpDeliveryGateway implements OtpDeliveryGateway {
                     .retrieve()
                     .toBodilessEntity();
             String masked = phoneE164.length() > 4 ? "***" + phoneE164.substring(phoneE164.length() - 4) : "***";
-            log.info("OTP envoyé via WhatsApp Cloud API pour {}", masked);
+            log.info("OTP envoyé via WhatsApp Cloud API (mode={}) pour {}", wa.getOtpDeliveryMode(), masked);
+        } catch (RestClientResponseException ex) {
+            log.error("Echec appel WhatsApp Cloud API (HTTP {}): {}", ex.getStatusCode().value(), ex.getResponseBodyAsString());
+            throw new DomainException(HttpStatus.BAD_GATEWAY, "OTP_DELIVERY_FAILED", "Envoi OTP WhatsApp temporairement indisponible");
         } catch (RestClientException ex) {
             log.error("Echec appel WhatsApp Cloud API : {}", ex.getMessage());
             throw new DomainException(HttpStatus.BAD_GATEWAY, "OTP_DELIVERY_FAILED", "Envoi OTP WhatsApp temporairement indisponible");

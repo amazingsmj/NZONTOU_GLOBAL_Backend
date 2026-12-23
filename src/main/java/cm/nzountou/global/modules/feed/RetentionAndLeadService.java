@@ -2,12 +2,18 @@ package cm.nzountou.global.modules.feed;
 
 import cm.nzountou.global.common.DomainException;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -83,6 +89,69 @@ public class RetentionAndLeadService {
         return alertRepository.findByUserId(userId).stream()
                 .map(FeedDtos.AlertResponse::from)
                 .toList();
+    }
+
+    @Transactional
+    public FeedDtos.AlertResponse toggleAlert(UUID userId, UUID alertId, boolean active) {
+        AlertEntity alert = alertRepository.findById(alertId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "ALERT_NOT_FOUND", "Alerte introuvable"));
+        if (!alert.getUserId().equals(userId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous ne pouvez pas modifier cette alerte");
+        }
+        alert.setActive(active);
+        return FeedDtos.AlertResponse.from(alertRepository.save(alert));
+    }
+
+    @Transactional(readOnly = true)
+    public FeedDtos.AlertMatchesResponse getAlertMatches(UUID userId, UUID alertId) {
+        AlertEntity alert = alertRepository.findById(alertId)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "ALERT_NOT_FOUND", "Alerte introuvable"));
+        if (!alert.getUserId().equals(userId)) {
+            throw new DomainException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Vous ne pouvez pas consulter cette alerte");
+        }
+        return matchAlert(alert);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeedDtos.AlertMatchesResponse> listAllAlertMatches(UUID userId) {
+        return alertRepository.findByUserId(userId).stream()
+                .filter(AlertEntity::isActive)
+                .map(this::matchAlert)
+                .toList();
+    }
+
+    private FeedDtos.AlertMatchesResponse matchAlert(AlertEntity alert) {
+        Specification<FeedItemEntity> spec = (root, query, cb) -> {
+            List<Predicate> list = new ArrayList<>();
+            list.add(cb.equal(root.get("status"), ItemStatus.ACTIVE));
+            if (alert.getPillar() != null) {
+                list.add(cb.equal(root.get("pillar"), alert.getPillar()));
+            }
+            if (alert.getCity() != null && !alert.getCity().isBlank()) {
+                list.add(cb.equal(cb.lower(root.get("city")), alert.getCity().trim().toLowerCase(Locale.ROOT)));
+            }
+            if (alert.getMaxPriceFcfa() != null) {
+                list.add(cb.lessThanOrEqualTo(root.get("priceFcfa"), alert.getMaxPriceFcfa()));
+            }
+            if (alert.getKeyword() != null && !alert.getKeyword().isBlank()) {
+                String pattern = "%" + alert.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
+                list.add(cb.or(
+                        cb.like(cb.lower(root.get("title")), pattern),
+                        cb.like(cb.lower(root.get("summary")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("neighborhood"), "")), pattern)
+                ));
+            }
+            return cb.and(list.toArray(Predicate[]::new));
+        };
+        List<FeedDtos.FeedItemResponse> items = feedItemRepository
+                .findAll(spec, PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "publishedAt")))
+                .stream()
+                .map(FeedDtos.FeedItemResponse::from)
+                .toList();
+        return new FeedDtos.AlertMatchesResponse(
+                alert.getId(), alert.getPillar(), alert.getCity(), alert.getMaxPriceFcfa(),
+                alert.getKeyword(), items.size(), items
+        );
     }
 
     @Transactional

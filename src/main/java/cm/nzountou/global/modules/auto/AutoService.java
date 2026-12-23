@@ -2,6 +2,7 @@ package cm.nzountou.global.modules.auto;
 
 import cm.nzountou.global.common.DomainException;
 import cm.nzountou.global.common.ExpirableOfferService;
+import cm.nzountou.global.common.ModerationOfferProvider;
 import cm.nzountou.global.common.OfferCodeUtils;
 import cm.nzountou.global.common.OfferOwnershipProvider;
 import cm.nzountou.global.modules.iam.AuthenticatedUser;
@@ -25,7 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class AutoService implements OfferOwnershipProvider, ExpirableOfferService {
+public class AutoService implements OfferOwnershipProvider, ExpirableOfferService, ModerationOfferProvider {
 
     private static final EnumSet<AutoOfferStatus> PUBLIC_STATUSES = EnumSet.of(
             AutoOfferStatus.ACTIVE, AutoOfferStatus.RESERVED, AutoOfferStatus.SOLD
@@ -109,6 +110,53 @@ public class AutoService implements OfferOwnershipProvider, ExpirableOfferServic
     }
 
     @Transactional
+    public AutoDtos.VehicleResponse update(UUID id, AuthenticatedUser principal, AutoDtos.UpdateVehicleRequest req) {
+        VehicleEntity entity = repository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "AUTO_NOT_FOUND", "Véhicule introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, entity.getOwnerUserId());
+
+        if (!principal.isAdminOrAbove()) {
+            if (entity.getStatus() == AutoOfferStatus.SOLD || entity.getStatus() == AutoOfferStatus.REJECTED) {
+                throw new DomainException(HttpStatus.CONFLICT, "OFFER_IMMUTABLE_STATE", "Ce véhicule ne peut plus être modifié");
+            }
+            if (entity.getStatus() == AutoOfferStatus.ACTIVE || entity.getStatus() == AutoOfferStatus.RESERVED) {
+                entity.setStatus(AutoOfferStatus.PENDING);
+            }
+        }
+        if (req.category() != null) entity.setCategory(req.category());
+        if (req.title() != null && !req.title().isBlank()) entity.setTitle(req.title().trim());
+        if (req.description() != null && !req.description().isBlank()) entity.setDescription(req.description().trim());
+        if (req.brand() != null && !req.brand().isBlank()) entity.setBrand(req.brand().trim());
+        if (req.model() != null && !req.model().isBlank()) entity.setModel(req.model().trim());
+        if (req.modelYear() != null) entity.setModelYear(req.modelYear());
+        if (req.horsepowerCv() != null) entity.setHorsepowerCv(req.horsepowerCv());
+        if (req.transmission() != null) entity.setTransmission(req.transmission());
+        if (req.steering() != null) entity.setSteering(req.steering());
+        if (req.engineUnopened() != null) entity.setEngineUnopened(req.engineUnopened());
+        if (req.neverUsedAsTaxi() != null) entity.setNeverUsedAsTaxi(req.neverUsedAsTaxi());
+        if (req.city() != null && !req.city().isBlank()) entity.setCity(req.city().trim());
+        if (req.priceFcfa() != null) entity.setPriceFcfa(req.priceFcfa());
+        if (req.commissionFcfa() != null) entity.setCommissionFcfa(req.commissionFcfa());
+
+        VehicleEntity saved = repository.save(entity);
+        outboxPublisher.publishOfferProjection("OfferUpdated", toProjection(saved));
+        return AutoDtos.VehicleResponse.from(saved, true);
+    }
+
+    @Transactional
+    public void delete(UUID id, AuthenticatedUser principal) {
+        VehicleEntity entity = repository.findById(id)
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "AUTO_NOT_FOUND", "Véhicule introuvable"));
+        OfferCodeUtils.assertCanModifyOffer(principal, entity.getOwnerUserId());
+        outboxPublisher.publishOfferProjection("OfferDeleted", new OfferFeedProjectionEvent(
+                entity.getId(), "AUTO", entity.getRefCode(), OfferCodeUtils.buildSlug(entity.getTitle(), entity.getRefCode()),
+                entity.getOwnerUserId(), entity.getTitle(), OfferCodeUtils.summarize(entity.getDescription(), entity.getTitle()),
+                entity.getPriceFcfa(), entity.getCity(), null, null, "DELETED", entity.getExpiresAt()
+        ));
+        repository.delete(entity);
+    }
+
+    @Transactional
     public AutoDtos.VehicleResponse updateStatus(UUID id, AuthenticatedUser principal, AutoOfferStatus target) {
         VehicleEntity entity = repository.findById(id)
                 .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "AUTO_NOT_FOUND", "Véhicule introuvable"));
@@ -145,6 +193,28 @@ public class AutoService implements OfferOwnershipProvider, ExpirableOfferServic
     @Transactional(readOnly = true)
     public Optional<UUID> findOwnerUserId(UUID entityId) {
         return repository.findById(entityId).map(VehicleEntity::getOwnerUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ModerationOfferSummary> findByStatus(String status, int limit) {
+        AutoOfferStatus parsed;
+        try {
+            parsed = AutoOfferStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return List.of();
+        }
+        int capped = Math.min(Math.max(limit, 1), 100);
+        return repository.findAll(
+                        (root, query, cb) -> cb.equal(root.get("status"), parsed),
+                        PageRequest.of(0, capped, Sort.by(Sort.Direction.DESC, "updatedAt"))
+                )
+                .stream()
+                .map(e -> new ModerationOfferSummary(
+                        e.getId(), "AUTO", e.getRefCode(), e.getOwnerUserId(),
+                        e.getTitle(), e.getCity(), e.getPriceFcfa(), e.getStatus().name(), e.getUpdatedAt()
+                ))
+                .toList();
     }
 
     @Override

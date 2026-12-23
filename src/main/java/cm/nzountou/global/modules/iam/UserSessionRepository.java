@@ -22,4 +22,8 @@ public interface UserSessionRepository extends JpaRepository<UserSessionEntity, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE UserSessionEntity s SET s.revokedAt = :now WHERE s.familyId = :familyId AND s.revokedAt IS NULL")
     int revokeAllActiveByFamilyId(@Param("familyId") UUID familyId, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE UserSessionEntity s SET s.revokedAt = :now WHERE s.userId = :userId AND s.revokedAt IS NULL")
+    int revokeAllActiveByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
 }

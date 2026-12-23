@@ -67,6 +67,7 @@ public class SecurityConfig {
         };
         RequestMatcher statelessPublicPosts = new OrRequestMatcher(
                 new AntPathRequestMatcher("/api/v1/auth/otp/**", HttpMethod.POST.name()),
+                new AntPathRequestMatcher("/api/v1/auth/register", HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v1/auth/login", HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v1/auth/refresh", HttpMethod.POST.name()),
                 new AntPathRequestMatcher("/api/v1/auth/logout", HttpMethod.POST.name()),
@@ -106,13 +107,13 @@ public class SecurityConfig {
                         "/api/v1/media/assets/*/*"
                 ).permitAll();
                 auth.requestMatchers(HttpMethod.POST,
-                        "/api/v1/auth/otp/**", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
+                        "/api/v1/auth/otp/**", "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
                         "/api/v1/feed/*/wa-click", "/api/v1/feed/*/report-unavailable",
                         "/api/v1/events/*/registrations", "/api/v1/travel/*/files", "/api/v1/ps/*/quote",
                         "/api/v1/webhooks/workers/media-scan"
                 ).permitAll();
                 if (swaggerEnabled) {
-                    auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                    auth.requestMatchers("/", "/favicon.ico", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                 }
                 auth.anyRequest().authenticated();
             })
